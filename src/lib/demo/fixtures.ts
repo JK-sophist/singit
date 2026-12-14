@@ -1,6 +1,6 @@
 /**
- * 시연(DEMO) 데이터 — Phase 1 전용.
- * 실제 운영 데이터가 아니며, Phase 2에서 DB 시드와 분리된 demo 스키마/플래그로만 사용한다.
+ * 시연(DEMO) 데이터 원본. 화면 코드는 이 파일을 읽지 않는다.
+ * scripts/seed-demo.ts만 읽어 DB에 isDemo=true로 넣는다(SINGIT_DEMO_MODE=true일 때). 운영 데이터와 섞이지 않는다.
  * 음원은 scripts/gen-test-tones.sh로 직접 생성한 사인파 테스트 톤이다(제3자 권리 없음).
  * SHA-256 값: 음원 파일이 있는 곡은 실제 파일 해시, 없는 곡(1010, 1012)은 시연용 문자열 해시.
  */
@@ -224,7 +224,7 @@ export const notices: Notice[] = [
 export const reports: Report[] = [
   {
     id: "r1", target: { type: "cover", id: "c006" }, reason: "권리 침해", detail: "원곡 크레딧이 빠져 있어요.",
-    status: "reviewing", createdAt: "2026-11-27T01:00:00Z",
+    status: "reviewing", origin: "user", appealText: null, createdAt: "2026-11-27T01:00:00Z",
     log: [
       { at: "2026-11-27T01:00:00Z", actor: "신고자", action: "신고 접수" },
       { at: "2026-11-27T03:20:00Z", actor: "운영자 A", action: "검토 시작, 커버 등록자에게 소명 요청" },
@@ -232,7 +232,7 @@ export const reports: Report[] = [
   },
   {
     id: "r2", target: { type: "song", id: "s1012" }, reason: "권리 침해", detail: "내부 동일 해시 경고 — 동일 파일이 다른 계정에 등록됨",
-    status: "received", createdAt: "2026-12-10T10:11:00Z",
+    status: "received", origin: "system", appealText: null, createdAt: "2026-12-10T10:11:00Z",
     log: [{ at: "2026-12-10T10:11:00Z", actor: "시스템", action: "동일 해시 중복 경고 생성 (권리 판정 아님)" }],
   },
 ];

@@ -91,6 +91,27 @@ export function PaperTitle({ children, id }: { children: ReactNode; id?: string 
   );
 }
 
+/** 서버에서 화면 데이터를 불러오는 동안 */
+export function LoadingScreen({ text = "불러오는 중…" }: { text?: string }) {
+  return (
+    <p className="p-6 text-center text-[16px]" role="status" data-testid="loading">
+      {text}
+    </p>
+  );
+}
+
+/** 로그인이 필요한 기능 자리에 보여 주는 안내. 로그인 후 지금 화면으로 돌아온다. */
+export function LoginRequired({ children, next }: { children: ReactNode; next: string }) {
+  return (
+    <div className="rounded-md border-[1.5px] border-ink bg-paper px-3 py-3 text-[15px]" data-testid="login-required">
+      <p className="font-semibold">{children}</p>
+      <Link href={`/login?next=${encodeURIComponent(next)}`} className="btn-cta mt-3 w-full" data-testid="login-required-link">
+        로그인하고 계속하기
+      </Link>
+    </div>
+  );
+}
+
 /** 시연 안내 띠: 데모 데이터와 저장 범위를 분명히 한다 */
 export function DemoNote({ children }: { children: ReactNode }) {
   return (

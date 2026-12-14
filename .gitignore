@@ -44,6 +44,11 @@ next-env.d.ts
 /.run/
 /.next-test/
 /.next-review/
+/.next-dev/
 /playwright-report/
 /test-results/
 !.env.example
+
+# Phase 2: 업로드 저장소, Prisma 생성 코드
+/var/
+/src/generated/

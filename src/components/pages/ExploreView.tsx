@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { coverState, coverStateLabel, isPublic, voiceCount, type CoverState } from "@/lib/domain";
 import { GENRES } from "@/lib/types";
-import { useStore, userById } from "@/lib/store";
+import { apiFetch, errorText } from "@/lib/api";
+import { useStore, userById, type Bundle } from "@/lib/store";
 import { BluePanel, EmptyState, PageScreen, RowLink } from "../ui";
 
 const STATUS: { key: "" | CoverState; label: string }[] = [
@@ -20,6 +21,11 @@ export function ExploreView() {
   const pathname = usePathname();
   const songs = useStore((s) => s.songs);
   const covers = useStore((s) => s.covers);
+  const hydrated = useStore((s) => s.hydrated);
+  const merge = useStore((s) => s.merge);
+  // 서버가 돌려준 검색 결과(곡 id 목록). 커버 상태 필터는 받은 커버로 화면에서 거른다
+  const [found, setFound] = useState<{ key: string; ids: string[] } | null>(null);
+  const [searchError, setSearchError] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
   // 입력은 즉시 반영되도록 로컬 상태로 두고, URL은 공유·뒤로가기용으로만 동기화
@@ -40,20 +46,38 @@ export function ExploreView() {
     router.replace(`${pathname}?${next.toString()}`, { scroll: false });
   };
 
-  const results = useMemo(() => {
-    const term = q.trim().toLowerCase();
-    return songs
-      .filter(isPublic)
-      .filter((s) => (genre ? s.genre === genre : true))
-      .filter((s) => (status ? coverState(s, covers) === status : true))
-      .filter((s) => {
-        if (!term) return true;
-        if (/^\d+$/.test(term)) return String(s.number).startsWith(term);
-        const creator = userById(s.creatorId)?.name ?? "";
-        return [s.title, creator, s.genre, s.lyrics].some((t) => t.toLowerCase().includes(term));
-      })
-      .sort((a, b) => a.number - b.number);
-  }, [songs, covers, q, genre, status]);
+  const term = q.trim().slice(0, 60);
+  const key = `${term}\u0000${genre}`;
+  useEffect(() => {
+    if (!hydrated) return;
+    const ctrl = new AbortController();
+    const qs = new URLSearchParams({ limit: "200" });
+    if (term) qs.set("q", term);
+    if (genre) qs.set("genre", genre);
+    // 입력 중에는 잠깐 기다렸다가 한 번만 요청한다
+    const t = window.setTimeout(() => {
+      apiFetch<Bundle>(`/api/songs?${qs.toString()}`, { signal: ctrl.signal })
+        .then((b) => {
+          merge(b);
+          setFound({ key, ids: (b.songs ?? []).map((s) => s.id) });
+          setSearchError("");
+        })
+        .catch((e) => {
+          if (!ctrl.signal.aborted) setSearchError(errorText(e));
+        });
+    }, term ? 200 : 0);
+    return () => {
+      ctrl.abort();
+      window.clearTimeout(t);
+    };
+  }, [hydrated, term, genre, key, merge]);
+
+  const loading = !found || found.key !== key;
+  const results = (found?.ids ?? [])
+    .map((id) => songs.find((s) => s.id === id))
+    .filter((s): s is NonNullable<typeof s> => !!s && isPublic(s))
+    .filter((s) => (status ? coverState(s, covers) === status : true))
+    .sort((a, b) => a.number - b.number);
 
   return (
     <PageScreen title="곡 찾기" back={false} meta="곡명, 창작자, 가사, 곡 번호로 찾을 수 있어요." wide>
@@ -108,11 +132,17 @@ export function ExploreView() {
         </div>
       </form>
 
-      <BluePanel title="검색 결과" count={results.length} id="explore-results">
+      <BluePanel title="검색 결과" count={loading ? undefined : results.length} id="explore-results">
         <p className="sr-only" role="status" aria-live="polite">
-          {results.length}곡 찾았어요
+          {loading ? "찾는 중" : `${results.length}곡 찾았어요`}
         </p>
-        {results.length === 0 ? (
+        {searchError ? (
+          <EmptyState>
+            <span role="alert">{searchError}</span>
+          </EmptyState>
+        ) : loading && !found ? (
+          <EmptyState>곡을 찾는 중…</EmptyState>
+        ) : results.length === 0 ? (
           <EmptyState
             action={
               <button

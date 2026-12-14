@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SINGIT 시작: 프로덕션 빌드 후 실행. PID/로그는 .run/에 기록.
+# SINGIT 시작: DB 시작·마이그레이션 → 프로덕션 빌드 → 실행. PID/로그는 .run/에 기록.
 # 사용: bash scripts/start.sh [포트]   (기본 3000, 환경변수 PORT도 가능)
 # 환경변수:
 #   HOST            바인딩 주소. 기본 0.0.0.0(사용자 결정, D-13: 같은 네트워크 기기에서 확인). 루프백만: HOST=127.0.0.1
@@ -27,7 +27,7 @@ fi
 
 # 소스가 빌드보다 새로운가
 source_newer_than_build() {
-  [ ! -f "$DIST/BUILD_ID" ] || [ -n "$(find src public package.json next.config.ts -newer "$DIST/BUILD_ID" -print -quit 2>/dev/null)" ]
+  [ ! -f "$DIST/BUILD_ID" ] || [ -n "$(find src public prisma package.json next.config.ts -newer "$DIST/BUILD_ID" -print -quit 2>/dev/null)" ]
 }
 
 # 이미 이 프로젝트가 띄운 서버가 있으면 재사용
@@ -61,6 +61,13 @@ if port_in_use "$PORT"; then
 fi
 
 [ -d node_modules ] || { echo "[start] 의존성이 없습니다. 먼저 bash scripts/setup.sh 를 실행하세요." >&2; exit 1; }
+[ -f .env ] || { echo "[start] .env가 없습니다. 먼저 bash scripts/setup.sh 를 실행하세요." >&2; exit 1; }
+
+# DB를 띄우고 아직 적용하지 않은 마이그레이션만 적용한다(데이터를 지우지 않음)
+echo "[start] DB 확인 중…"
+bash scripts/db.sh up >/dev/null || { echo "[start] DB를 시작하지 못했습니다. bash scripts/db.sh up 결과를 확인하세요." >&2; exit 1; }
+[ -d src/generated/prisma ] || npx prisma generate >/dev/null
+bash scripts/db.sh migrate >>"$LOG" 2>&1 || { echo "[start] 마이그레이션 실패. $LOG 를 확인하세요." >&2; tail -20 "$LOG" >&2; exit 1; }
 
 # 소스가 빌드보다 새로우면 다시 빌드
 if source_newer_than_build; then

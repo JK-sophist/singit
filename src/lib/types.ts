@@ -1,4 +1,4 @@
-// SINGIT 도메인 타입. Phase 1은 fixture, Phase 2부터 DB 스키마와 1:1로 맞춘다.
+// SINGIT 도메인 타입 = API 응답 형태(DTO). DB 스키마(prisma/schema.prisma)에서 src/server/serialize.ts가 변환한다.
 
 export type Genre = "트로트" | "발라드" | "인디" | "댄스" | "시티팝" | "R&B" | "힙합";
 
@@ -13,7 +13,7 @@ export type RightsStatus = "confirmed" | "pending" | "rejected";
 /** 게시 상태. 권리 확인과 별개로 신고 처리 결과(게시중단)를 나타낸다. */
 export type ModerationStatus = "active" | "taken-down";
 
-/** 권리 처리 이력 (Phase 1: 이 브라우저의 시연 기록. 서버 감사 로그는 Phase 2) */
+/** 권리 처리 이력 (서버 감사 로그에서 만든다) */
 export interface RightsLogEntry {
   at: string;
   actor: string;
@@ -42,12 +42,14 @@ export interface Song {
   bpm: number;
   lyricLine: string;
   lyrics: string;
-  /** 시연용 미리듣기 음원. 없으면 null */
+  /** 미리듣기 음원 주소(/api/media/…, 접근 검사). 없으면 null */
   audioUrl: string | null;
   mrUrl: string | null;
   coverPolicy: CoverPolicy;
   rightsStatus: RightsStatus;
   moderationStatus: ModerationStatus;
+  /** 화면 전용: 목록을 다시 받았을 때 사라진 곡(게시중단·비공개 전환). 서버는 보내지 않는다 */
+  unavailable?: boolean;
   rightsLog: RightsLogEntry[];
   rights: {
     origin: "ai" | "original" | "licensed";
@@ -59,12 +61,14 @@ export interface Song {
   integrity: {
     /** 원본 파일 SHA-256 */
     sha256: string;
-    /** 등록시각(UTC ISO). Phase 2부터 서버 시각 */
+    /** 등록시각(UTC ISO). 서버가 파일을 받은 시각(시연 데이터는 고정값) */
     registeredAt: string;
-    /** 시각의 출처: 시연 fixture의 고정값 | 이 브라우저에서 계산 | (Phase 2) 서버 */
-    clock: "demo-fixture" | "browser";
+    /** 시각의 출처: 서버 UTC 시계 | 시연 데이터의 고정값 */
+    clock: "server" | "demo-fixture";
   };
   createdAt: string;
+  /** 같은 해시 파일이 먼저 등록돼 있음(내부 경고, 권리 판정 아님). 소유자·운영자에게만 내려간다 */
+  duplicateWarning?: boolean;
 }
 
 export type CoverStatus = "valid" | "reported" | "removed";
@@ -81,7 +85,7 @@ export interface Cover {
   note: string;
   createdAt: string;
   challengeId?: string;
-  /** fixture: 시연용 가상 주소(열지 않음) | user: 사용자가 입력하고 형식 검증을 통과한 주소 */
+  /** fixture: 시연 데이터의 가상 주소(열지 않음) | user: 사용자가 입력하고 서버 형식 검증을 통과한 주소 */
   source: "fixture" | "user";
 }
 
@@ -105,19 +109,25 @@ export interface Challenge {
 
 export interface Notice {
   id: string;
-  kind: "cover" | "challenge" | "system";
+  kind: "cover" | "challenge" | "rights" | "report" | "system";
   text: string;
   href: string;
   createdAt: string;
   read: boolean;
 }
 
+export type ReportStatus = "received" | "reviewing" | "taken-down" | "dismissed" | "appealed" | "restored";
+
 export interface Report {
   id: string;
   target: { type: "song" | "cover"; id: string };
   reason: "권리 침해" | "부적절한 콘텐츠" | "스팸" | "기타";
   detail: string;
-  status: "received" | "reviewing" | "taken-down" | "dismissed";
+  status: ReportStatus;
+  /** user: 사용자 신고 | system: 동일 해시 경고 등 자동 생성 */
+  origin: "user" | "system";
+  /** 게시물 당사자의 소명 */
+  appealText: string | null;
   createdAt: string;
   log: { at: string; actor: string; action: string }[];
 }
@@ -129,4 +139,11 @@ export interface ProofRecord {
   sha256: string;
   registeredAt: string;
   note: string;
+}
+
+/** 로그인한 본인 정보 */
+export interface Me extends User {
+  email: string;
+  role: "USER" | "ADMIN";
+  isDemo: boolean;
 }

@@ -43,6 +43,17 @@ function audio(): HTMLAudioElement {
   el.addEventListener("error", () => {
     if (!el?.getAttribute("src")) return;
     set({ status: "error", ...MSG.load });
+    // 그 사이 게시중단·비공개로 바뀌어 음원을 줄 수 없게 된 경우에는 이유를 알린다
+    const songId = useStore.getState().player.songId;
+    void useStore
+      .getState()
+      .refreshCatalog()
+      .then(() => {
+        const s = useStore.getState();
+        const song = songId ? songById(s.songs, songId) : undefined;
+        if (song && !isPublic(song) && s.player.songId === songId) set({ status: "error", ...MSG.hidden });
+      })
+      .catch(() => undefined);
   });
   // 재생 중인 곡이 게시중단·비공개로 바뀌면 즉시 멈춘다
   useStore.subscribe((s, prev) => {

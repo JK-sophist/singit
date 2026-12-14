@@ -1,8 +1,15 @@
 import path from "node:path";
+import { addCover, asDemo, loginAs, newChallenge, newUser, publicSong, uploadSong, youtubeUrl } from "../support/api";
+import { demoEmail, demoPassword } from "../support/env";
 import { expect, test } from "./fixtures";
 
 test("첫 커버 등록: URL 검증 후 곡 상태가 실제로 바뀐다", async ({ page }) => {
-  await page.goto("/songs/s1007/sing");
+  // 공유 시연 데이터를 바꾸지 않도록 이 테스트만의 공개 곡(커버 0)을 만든다
+  const creator = await newUser("창작");
+  const song = await publicSong(creator, { title: "검사용 첫눈" });
+  const singer = await newUser("가창");
+  await loginAs(page, singer);
+  await page.goto(`/songs/${song.id}/sing`);
   const url = page.getByTestId("sns-url");
   await url.fill("http://www.youtube.com/watch?v=x");
   await page.getByTestId("submit-cover").click();
@@ -12,17 +19,20 @@ test("첫 커버 등록: URL 검증 후 곡 상태가 실제로 바뀐다", asyn
   await page.getByTestId("agree").check();
   await page.getByTestId("submit-cover").click();
   await expect(page.getByText("YouTube, Instagram, TikTok 영상 주소만 등록할 수 있어요.")).toBeVisible();
-  await url.fill("https://youtu.be/MyFirstCovr");
+  await url.fill(youtubeUrl());
   await page.getByTestId("submit-cover").click();
   await expect(page.getByRole("heading", { name: "커버를 등록했어요" })).toBeVisible();
-  await expect(page.getByText("첫눈 예보의 첫 목소리로 기록됐어요.")).toBeVisible();
+  await expect(page.getByText("검사용 첫눈의 첫 목소리로 기록됐어요.")).toBeVisible();
 
   await page.getByTestId("go-song").click();
   await expect(page.getByText("커버 모집 중, 목소리 1")).toBeVisible();
-  // 홈의 첫 커버 대기 목록에서 빠진다
-  await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: "홈", exact: true }).click();
+  // 홈의 첫 커버 대기 목록에서 빠진다(서버 데이터 기준, 새로고침 후에도)
+  await page.goto("/");
   await expect(page.getByTestId("song-row-1008")).toBeVisible();
-  await expect(page.getByTestId("song-row-1007")).toHaveCount(0);
+  await expect(page.getByTestId(`song-row-${song.number}`)).toHaveCount(0);
+  // 창작자에게 알림이 간다
+  const notes = await creator.api.get<{ text: string }[]>("/api/me/notifications");
+  expect(notes.map((n) => n.text).join("\n")).toContain("검사용 첫눈");
 });
 
 test("모집 마감 곡은 커버를 받지 않는다", async ({ page }) => {
@@ -33,11 +43,14 @@ test("모집 마감 곡은 커버를 받지 않는다", async ({ page }) => {
 
 test("곡 등록: 파일 검증, 동일 해시 경고, 권리 확인 전 비공개", async ({ page }) => {
   await page.goto("/upload");
+  await expect(page.getByTestId("login-required")).toBeVisible(); // 비로그인은 등록 폼 대신 로그인 안내
+  await loginAs(page, await newUser("등록"));
+  await page.goto("/upload");
   const file = page.getByTestId("audio-file");
   await file.setInputFiles({ name: "fake.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("<html>not audio</html>") });
   await expect(page.getByTestId("audio-result")).toContainText("음원 형식이 아니에요");
 
-  await file.setInputFiles(path.join(process.cwd(), "public/demo-audio/tone-1005.mp3"));
+  await file.setInputFiles(path.join(process.cwd(), "demo/media/tone-1005.mp3"));
   await expect(page.getByTestId("audio-result")).toContainText("검사 통과");
   await expect(page.getByTestId("audio-result")).toContainText("226e7cf7305174845de6100d984ce0d36941a6f223f3ee03ff9e480cd9a3f263");
   await expect(page.getByTestId("dup-warning")).toContainText("권리 판정은 아니에요");
@@ -55,6 +68,7 @@ test("곡 등록: 파일 검증, 동일 해시 경고, 권리 확인 전 비공�
   await page.getByTestId("submit-song").click();
   await expect(page.getByRole("heading", { name: "등록을 받았어요" })).toBeVisible();
   await expect(page.getByTestId("upload-sha")).toHaveText("226e7cf7305174845de6100d984ce0d36941a6f223f3ee03ff9e480cd9a3f263");
+  await expect(page.getByTestId("dup-registered")).toBeVisible(); // 서버도 동일 해시를 확인해 운영자 검토로 보냄
 
   // 공개 목록에는 나오지 않는다
   await page.goto("/explore?q=테스트 자장가");
@@ -63,23 +77,38 @@ test("곡 등록: 파일 검증, 동일 해시 경고, 권리 확인 전 비공�
 
 test("챌린지: 마감된 챌린지를 창작자 시점에서 선정 완료로 전이", async ({ page }) => {
   await page.goto("/challenges/ch3");
-  await expect(page.getByTestId("owner-panel")).toHaveCount(0);
-  await page.goto("/challenges/ch1");
-  await page.getByTestId("as-owner").check();
+  await expect(page.getByRole("heading", { name: "밤의 편의점, 당신의 해석" })).toBeVisible();
+  await expect(page.getByTestId("owner-panel")).toHaveCount(0); // 개최자가 아니면 관리 화면이 없다
+  const owner = await newUser("개최");
+  const song = await publicSong(owner);
+  const ch = await newChallenge(owner, song.id, { reward: "커피 쿠폰(당사자 직접)" });
+  const singer = await newUser("민트");
+  await addCover(singer, song.id, ch.id);
+  await loginAs(page, owner);
+  await page.goto(`/challenges/${ch.id}`);
   await expect(page.getByTestId("to-closed")).toBeVisible();
   await expect(page.getByTestId("to-selected")).toHaveCount(0); // open → selected 직접 전이 없음
   await page.getByTestId("to-closed").click();
   await expect(page.getByTestId("ch-msg")).toHaveText("'마감, 선정 대기' 상태로 바꿨어요.");
   await page.getByTestId("to-selected").click();
   await expect(page.getByTestId("ch-msg")).toHaveText("선정할 참여작을 하나 이상 고르세요.");
-  await page.getByRole("checkbox", { name: "민트보이스 참여작 선정" }).check();
+  await page.getByRole("checkbox", { name: `${singer.name} 참여작 선정` }).check();
   await page.getByTestId("to-selected").click();
   await expect(page.getByTestId("ch-msg")).toHaveText("'선정 완료' 상태로 바꿨어요.");
   await expect(page.getByTestId("entries").getByText("선정")).toBeVisible();
   await expect(page.getByText("SINGIT이 지급을 확인한 것은 아니에요.")).toBeVisible();
+  // 새로고침해도 서버에 저장돼 있다
+  await page.reload();
+  await expect(page.getByTestId("entries").getByText("선정")).toBeVisible();
+  // 선정된 가창자에게 알림
+  const notes = await singer.api.get<{ text: string }[]>("/api/me/notifications");
+  expect(notes.length).toBeGreaterThan(0);
 });
 
 test("챌린지 생성: 작성 중으로 저장 후 공개", async ({ page }) => {
+  const owner = await newUser("개최");
+  await publicSong(owner);
+  await loginAs(page, owner);
   await page.goto("/challenges/new");
   await page.getByTestId("ch-title").fill("봄날 커버 모음");
   await page.getByTestId("ch-deadline").fill("2027-03-01");
@@ -92,24 +121,50 @@ test("챌린지 생성: 작성 중으로 저장 후 공개", async ({ page }) =>
 test("곡 신고 접수", async ({ page }) => {
   await page.goto("/songs/s1002");
   await page.getByTestId("report-open").click();
+  await expect(page.getByTestId("report-sheet").getByTestId("login-required")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await loginAs(page, await newUser("신고"));
+  await page.goto("/songs/s1002");
+  await page.getByTestId("report-open").click();
   const sheet = page.getByTestId("report-sheet");
   await sheet.getByRole("button", { name: "신고 접수" }).click();
   await expect(sheet.getByText("신고 사유를 고르세요.")).toBeVisible();
   await sheet.getByLabel("스팸").check();
   await sheet.getByRole("button", { name: "신고 접수" }).click();
   await expect(sheet.getByText("신고를 접수했어요.")).toBeVisible();
+  await loginAs(page, "demoadmin");
   await page.goto("/admin");
-  await expect(page.getByText("스팸, 곡 네온 산책")).toBeVisible();
+  await expect(page.getByText("스팸, 곡 네온 산책").first()).toBeVisible();
 });
 
 test("운영자: 커버 신고 게시중단은 감사 로그에 남는다", async ({ page }) => {
+  const creator = await newUser("창작");
+  const song = await publicSong(creator);
+  const singer = await newUser("가창");
+  const cover = await addCover(singer, song.id);
+  const reporter = await newUser("신고");
+  const report = await reporter.api.post<{ id: string }>("/api/reports", { targetType: "cover", targetId: cover.id, reason: "스팸", detail: "" });
+  // 일반 사용자는 운영자 화면을 볼 수 없다
+  await loginAs(page, reporter);
   await page.goto("/admin");
-  const card = page.getByTestId("report-r1");
+  await expect(page.getByText("운영자만 볼 수 있는 화면이에요.")).toBeVisible();
+  await loginAs(page, "demoadmin");
+  await page.goto("/admin");
+  const card = page.getByTestId(`report-${report.id}`);
   await card.getByRole("button", { name: "게시중단" }).click();
-  await expect(card.getByText("게시중단 결정")).toBeVisible();
+  await expect(card).toHaveCount(1);
+  await expect(card.getByText(/게시중단/).first()).toBeVisible();
+  await expect(card.getByText(/운영자.*게시중단/)).toBeVisible();
+  // 서버 감사 로그에 남는다
+  const admin = await asDemo("demoadmin");
+  const logs = await admin.get<{ logs: { action: string; targetId: string }[] }>(`/api/admin/logs?targetType=cover`);
+  expect(logs.logs.some((l) => l.targetId === cover.id)).toBe(true);
 });
 
 test("증명: TEST 표시, 결제 비활성", async ({ page }) => {
+  const owner = await newUser("증명");
+  await uploadSong(owner);
+  await loginAs(page, owner);
   await page.goto("/proof");
   await expect(page.getByRole("button", { name: /결제하고 발급/ })).toBeDisabled();
   await page.getByTestId("issue-test").click();
@@ -119,11 +174,17 @@ test("증명: TEST 표시, 결제 비활성", async ({ page }) => {
   await expect(cert).toContainText("없음 (미연동)");
 });
 
-test("로그인 후 MY: 등록곡·참여작·예약·증명 이력", async ({ page }) => {
+test("로그인 후 MY: 등록곡·참여작·예약·증명 이력", async ({ page, expectFailure }) => {
+  expectFailure(/\/api\/auth\/login$/); // 틀린 비밀번호는 의도한 401
   await page.goto("/my");
   await expect(page.getByRole("link", { name: "로그인" }).last()).toBeVisible();
-  await page.goto("/login");
-  await page.getByTestId("demo-login").click();
+  await page.goto("/login?next=/my");
+  await page.getByTestId("auth-email").fill(demoEmail("haneulsu"));
+  await page.getByTestId("auth-password").fill("wrong-password-123");
+  await page.getByTestId("auth-submit").click();
+  await expect(page.getByTestId("auth-error")).toHaveText("이메일 또는 비밀번호가 맞지 않아요.");
+  await page.getByTestId("auth-password").fill(demoPassword());
+  await page.getByTestId("auth-submit").click();
   await expect(page).toHaveURL(/\/my/);
   await expect(page.getByText("거꾸로 타는 그네")).toBeVisible();
   await expect(page.getByText("권리 확인 대기 중이라 비공개예요")).toBeVisible();

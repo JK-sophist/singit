@@ -19,6 +19,9 @@ for (const width of WIDTHS) {
     test("홈: 하단 도크가 목록·조작부를 가리지 않는다", async ({ page }) => {
       await page.goto("/");
       await page.getByRole("button", { name: "전체", exact: true }).click();
+      // 곡 목록은 서버에서 불러온다: 마지막 곡과 선택곡 조작부가 나온 뒤 잰다
+      await expect(page.getByTestId("song-row-1011")).toBeAttached();
+      await expect(page.getByTestId("sing-cta")).toBeVisible();
       const dockTop = await page.locator(".dock").evaluate((el) => el.getBoundingClientRect().top);
       const ctl = await page.getByTestId("sing-cta").boundingBox();
       expect(ctl!.y + ctl!.height).toBeLessThanOrEqual(dockTop + 1);

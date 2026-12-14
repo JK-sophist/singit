@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# SINGIT 전체 검사: lint → typecheck → build → Playwright(단위 + 브라우저).
+# SINGIT 전체 검사: lint → typecheck → build → 검사용 DB 준비 → Playwright(단위 + API + 브라우저).
+# 브라우저·API 검사는 검사용 DB(singit_test)와 저장소(var/uploads-test)만 쓴다. 개발 DB(singit)는 건드리지 않는다.
 # 하나라도 실패하면 0이 아닌 종료코드로 끝난다. 결과 요약은 .run/test-summary.txt
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -21,9 +22,13 @@ step() {
   fi
 }
 
+[ -f .env ] || { echo "[test] .env가 없습니다. 먼저 bash scripts/setup.sh 를 실행하세요." >&2; exit 1; }
+[ -d src/generated/prisma ] || npx prisma generate >/dev/null
 step lint npm run lint
 step typecheck npm run typecheck
 step build npm run build
+step db bash scripts/db.sh up
+step migrate-test bash scripts/db.sh migrate-test
 if [ $status -eq 0 ]; then
   E2E_PORT=${E2E_PORT:-3100}
   if (ss -ltnH "sport = :$E2E_PORT" 2>/dev/null | grep -q .); then

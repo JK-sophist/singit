@@ -48,12 +48,12 @@ test.describe("홈 선곡기", () => {
   });
 
   test("음원 로딩 실패 시 오류를 알리고 다시 시도할 수 있다", async ({ page, expectFailure }) => {
-    expectFailure(/\/demo-audio\/tone-\d+\.mp3$/);
-    await page.route("**/demo-audio/*.mp3", (r) => r.abort());
+    expectFailure(/\/api\/media\/[A-Za-z0-9_-]+$/);
+    await page.route("**/api/media/*", (r) => r.abort());
     await page.getByTestId("mini-play").click();
     await expect(page.getByTestId("player-status")).toContainText("불러오지 못했어요", { timeout: 10_000 });
     await expect(page.getByTestId("mini-play")).toHaveText(/다시 시도/);
-    await page.unroute("**/demo-audio/*.mp3");
+    await page.unroute("**/api/media/*");
     await page.getByTestId("mini-play").click();
     await expect(page.getByTestId("mini-play")).toHaveText(/일시정지/, { timeout: 10_000 });
   });

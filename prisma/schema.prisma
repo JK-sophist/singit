@@ -1,0 +1,368 @@
+// SINGIT 데이터 모델 (Phase 2). 설명: docs/DATABASE.md
+// - isDemo: 시연 시드(scripts/seed-demo.ts)로 넣은 데이터. 운영 데이터와 구분하고, 시연 데이터만 따로 지울 수 있게 한다.
+// - 감사 로그(AuditLog)는 append-only: UPDATE·DELETE를 DB 트리거로 막는다(마이그레이션 SQL).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model User {
+  id           String     @id @default(cuid())
+  /// 로그인 식별자. 소문자로 정규화해 저장한다.
+  email        String     @unique
+  /// scrypt 해시. 평문 비밀번호는 저장·기록하지 않는다. null이면 로그인할 수 없는 계정.
+  passwordHash String?
+  handle       String     @unique
+  name         String
+  bio          String     @default("")
+  role         Role       @default(USER)
+  status       UserStatus @default(ACTIVE)
+  isDemo       Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  sessions      Session[]
+  songs         Song[]         @relation("SongCreator")
+  media         MediaFile[]
+  covers        Cover[]
+  challenges    Challenge[]
+  reports       Report[]       @relation("Reporter")
+  notifications Notification[]
+  queue         QueueItem[]
+  proofs        ProofRecord[]
+}
+
+model Session {
+  id         String   @id @default(cuid())
+  /// 쿠키 토큰의 SHA-256. 토큰 원문은 저장하지 않는다.
+  tokenHash  String   @unique
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  expiresAt  DateTime
+  lastSeenAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+enum MediaKind {
+  original
+  mr
+}
+
+model MediaFile {
+  id           String    @id @default(cuid())
+  ownerId      String
+  owner        User      @relation(fields: [ownerId], references: [id])
+  kind         MediaKind
+  /// 저장소 안의 키. 서버가 만든 ID로만 구성한다(사용자 파일명 사용 금지).
+  storageKey   String    @unique
+  mime         String
+  /// 매직바이트·ffprobe로 확인한 실제 형식: mp3 | wav | m4a | flac | ogg
+  format       String
+  sizeBytes    Int
+  durationMs   Int
+  sha256       String
+  /// 표시용으로 정제한 원래 파일명
+  originalName String
+  isDemo       Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+
+  songAsAudio Song? @relation("SongAudio")
+  songAsMr    Song? @relation("SongMr")
+
+  @@index([sha256])
+}
+
+enum CoverPolicy {
+  open
+  closed
+}
+
+enum RightsStatus {
+  pending
+  confirmed
+  rejected
+}
+
+enum ModerationStatus {
+  active
+  taken_down @map("taken-down")
+}
+
+enum SongOrigin {
+  ai
+  original
+  licensed
+}
+
+enum IntegrityClock {
+  server
+  demo_fixture @map("demo-fixture")
+}
+
+model Song {
+  id               String           @id @default(cuid())
+  /// 노래방식 곡 번호. 시퀀스로 자동 부여(1001부터).
+  number           Int              @unique @default(autoincrement())
+  title            String
+  creatorId        String
+  creator          User             @relation("SongCreator", fields: [creatorId], references: [id])
+  genre            String
+  voice            String
+  bpm              Int              @default(0)
+  lyricLine        String
+  lyrics           String
+  coverPolicy      CoverPolicy      @default(open)
+  rightsStatus     RightsStatus     @default(pending)
+  moderationStatus ModerationStatus @default(active)
+  origin           SongOrigin
+  aiTool           String?
+  aiPlan           String?
+  licenseNote      String
+  coverTerms       String
+  /// 업로드 API는 항상 채운다. 시연 데이터 일부(음원 없음 상태 시연)만 null
+  audioId          String?          @unique
+  audio            MediaFile?       @relation("SongAudio", fields: [audioId], references: [id])
+  mrId             String?          @unique
+  mr               MediaFile?       @relation("SongMr", fields: [mrId], references: [id])
+  /// 원곡 파일 SHA-256 (서버 계산)
+  sha256           String
+  /// 서버 UTC 등록시각
+  registeredAt     DateTime         @default(now())
+  clock            IntegrityClock   @default(server)
+  /// 같은 해시로 먼저 등록된 곡(내부 중복 경고, 권리 판정 아님)
+  duplicateOfId    String?
+  isDemo           Boolean          @default(false)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  covers     Cover[]
+  challenges Challenge[]
+  reports    Report[]
+  queuedBy   QueueItem[]
+  proofs     ProofRecord[]
+
+  @@index([sha256])
+  @@index([creatorId])
+  @@index([rightsStatus, moderationStatus])
+}
+
+enum SnsPlatform {
+  youtube
+  instagram
+  tiktok
+}
+
+enum CoverStatus {
+  valid
+  reported
+  removed
+}
+
+model Cover {
+  id          String      @id @default(cuid())
+  songId      String
+  song        Song        @relation(fields: [songId], references: [id])
+  singerId    String
+  singer      User        @relation(fields: [singerId], references: [id])
+  /// validateSnsUrl로 정규화한 주소. 서버는 이 주소로 요청하지 않는다.
+  url         String
+  /// 같은 영상 판별 키(예: youtube:영상ID). 곡마다 같은 영상은 한 번만 등록된다.
+  videoKey    String
+  platform    SnsPlatform
+  status      CoverStatus @default(valid)
+  note        String      @default("")
+  challengeId String?
+  challenge   Challenge?  @relation(fields: [challengeId], references: [id])
+  /// 챌린지 선정 여부
+  selected    Boolean     @default(false)
+  isDemo      Boolean     @default(false)
+  createdAt   DateTime    @default(now())
+
+  reports Report[]
+
+  @@unique([songId, videoKey])
+  @@index([singerId])
+  @@index([challengeId])
+}
+
+enum ChallengeStatus {
+  draft
+  open
+  closed
+  selected
+  cancelled
+}
+
+model Challenge {
+  id                       String          @id @default(cuid())
+  songId                   String
+  song                     Song            @relation(fields: [songId], references: [id])
+  ownerId                  String
+  owner                    User            @relation(fields: [ownerId], references: [id])
+  title                    String
+  description              String          @default("")
+  /// 창작자가 제안한 보상 설명. SINGIT은 수납·예치·정산·지급·보증하지 않는다.
+  rewardOffer              String?
+  /// 마감 시각(UTC). 화면에서 고른 날짜의 한국시간 23:59:59
+  deadline                 DateTime
+  status                   ChallengeStatus @default(draft)
+  /// 당사자 자율 확인 표시(SINGIT 검증 아님)
+  rewardConfirmedByParties Boolean         @default(false)
+  isDemo                   Boolean         @default(false)
+  createdAt                DateTime        @default(now())
+  updatedAt                DateTime        @updatedAt
+
+  covers Cover[]
+
+  @@index([songId])
+  @@index([status, deadline])
+}
+
+enum ReportTarget {
+  song
+  cover
+}
+
+enum ReportReason {
+  rights
+  inappropriate
+  spam
+  other
+}
+
+enum ReportStatus {
+  received
+  reviewing
+  taken_down @map("taken-down")
+  dismissed
+  appealed
+  restored
+}
+
+enum ReportOrigin {
+  user
+  system
+}
+
+model Report {
+  id         String       @id @default(cuid())
+  targetType ReportTarget
+  songId     String?
+  song       Song?        @relation(fields: [songId], references: [id])
+  coverId    String?
+  cover      Cover?       @relation(fields: [coverId], references: [id])
+  reason     ReportReason
+  detail     String       @default("")
+  status     ReportStatus @default(received)
+  origin     ReportOrigin @default(user)
+  reporterId String?
+  reporter   User?        @relation("Reporter", fields: [reporterId], references: [id])
+  /// 게시물 당사자의 소명
+  appealText String?
+  appealedAt DateTime?
+  isDemo     Boolean      @default(false)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@index([status])
+  @@index([songId])
+  @@index([coverId])
+}
+
+enum NotificationKind {
+  cover
+  challenge
+  rights
+  report
+  system
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      NotificationKind
+  text      String
+  href      String
+  readAt    DateTime?
+  isDemo    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model QueueItem {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  songId    String
+  song      Song     @relation(fields: [songId], references: [id])
+  position  Int
+  createdAt DateTime @default(now())
+
+  @@id([userId, songId])
+  @@index([userId, position])
+}
+
+/// 선택적 등록시점 증명. 결제·외부 타임스탬프 미연동 상태에서는 TEST 증명서만 만든다.
+model ProofRecord {
+  id           String   @id @default(cuid())
+  songId       String
+  song         Song     @relation(fields: [songId], references: [id])
+  requesterId  String
+  requester    User     @relation(fields: [requesterId], references: [id])
+  /// 항상 true(결제·외부 타임스탬프 승인 전)
+  isTest       Boolean  @default(true)
+  sha256       String
+  registeredAt DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([requesterId])
+}
+
+/// 운영·권리·신고·챌린지 처리 이력. append-only(UPDATE·DELETE 금지 트리거).
+model AuditLog {
+  id         String   @id @default(cuid())
+  at         DateTime @default(now())
+  /// null이면 시스템
+  actorId    String?
+  /// 처리 당시 표시 이름(예: "운영자 홍길동", "시스템")
+  actorLabel String
+  actorRole  String
+  action     String
+  targetType String
+  targetId   String
+  fromState  String?
+  toState    String?
+  reason     String   @default("")
+  meta       Json?
+
+  @@index([targetType, targetId])
+  @@index([at])
+  @@index([action])
+}
+
+/// 요청 제한 카운터(고정 창). 여러 프로세스에서도 같은 기준을 쓰도록 DB에 둔다.
+model RateLimitBucket {
+  key         String
+  windowStart DateTime
+  count       Int      @default(0)
+
+  @@id([key, windowStart])
+}

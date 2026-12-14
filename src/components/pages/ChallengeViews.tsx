@@ -3,10 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useId, useState } from "react";
-import { DEMO_ME_ID } from "@/lib/demo/fixtures";
 import {
-  applyChallengeEdit,
   CHALLENGE_STATUS_LABEL,
+  applyChallengeEdit,
   CHALLENGE_TRANSITIONS,
   deadlineToKstDate,
   editableFields,
@@ -20,12 +19,16 @@ import {
   transitionChallenge,
   type EditableField,
 } from "@/lib/domain";
-import { songById, useStore, userById } from "@/lib/store";
+import { ApiClientError, apiFetch } from "@/lib/api";
+import { songById, useStore, userById, useUser } from "@/lib/store";
 import { eventNow, useNow } from "@/lib/useNow";
-import type { Challenge, ChallengeStatus } from "@/lib/types";
+import { useRemote } from "@/lib/useRemote";
+import type { Challenge, ChallengeStatus, Cover, User } from "@/lib/types";
 import { NotFoundScreen } from "../NotFoundScreen";
 import { COVER_LINK_NOTE, CoverVideoLink } from "../CoverVideoLink";
-import { BluePanel, DemoNote, EmptyState, PageScreen, Paper, PaperTitle, RowLink, StatusPill, Tabs } from "../ui";
+import { BluePanel, EmptyState, LoadingScreen, LoginRequired, PageScreen, Paper, PaperTitle, RowLink, StatusPill, Tabs } from "../ui";
+
+const msgOf = (e: unknown) => (e instanceof ApiClientError ? e.message : "잠시 후 다시 시도해 주세요.");
 
 const REWARD_DISCLAIMER = "보상은 창작자가 참여자에게 직접 제공해요. SINGIT은 보상금을 받거나 보관·지급·보증하지 않아요.";
 const DEADLINE_RULE = "고른 날짜의 한국시간 23:59에 마감돼요. 마감 시각이 지나면 새 참여를 받지 않아요.";
@@ -42,8 +45,10 @@ type ListFilter = "all" | ChallengeStatus;
 export function ChallengeListView() {
   const challenges = useStore((s) => s.challenges);
   const songs = useStore((s) => s.songs);
+  const meId = useStore((s) => s.me?.id);
+  const hydrated = useStore((s) => s.hydrated);
   const [f, setF] = useState<ListFilter>("open");
-  const list = challenges.filter((c) => (f === "all" ? c.status !== "draft" || c.ownerId === DEMO_ME_ID : c.status === f));
+  const list = challenges.filter((c) => (f === "all" ? c.status !== "draft" || c.ownerId === meId : c.status === f));
 
   return (
     <PageScreen
@@ -69,7 +74,9 @@ export function ChallengeListView() {
         ]}
       />
       <BluePanel title={f === "all" ? "모든 챌린지" : CHALLENGE_STATUS_LABEL[f]} count={list.length} id="ch-list">
-        {list.length === 0 ? (
+        {!hydrated ? (
+          <EmptyState>불러오는 중…</EmptyState>
+        ) : list.length === 0 ? (
           <EmptyState>이 상태의 챌린지가 없어요.</EmptyState>
         ) : (
           <ul className="divide-y divide-blue-line">
@@ -105,10 +112,13 @@ export function ChallengeDetailView({ params }: { params: Promise<{ id: string }
   const challenges = useStore((s) => s.challenges);
   const songs = useStore((s) => s.songs);
   const covers = useStore((s) => s.covers);
-  const upsert = useStore((s) => s.upsertChallenge);
+  const merge = useStore((s) => s.merge);
+  const me = useStore((s) => s.me);
+  const remote = useRemote<{ challenge: Challenge; covers: Cover[]; users: User[] }>(`/api/challenges/${id}`, {
+    merge: (d) => ({ challenges: [d.challenge], covers: d.covers, users: d.users }),
+  });
   const ch = challenges.find((c) => c.id === id);
-  // 시연: 창작자 시점 전환 (Phase 2에서는 로그인 사용자 ID로 판단)
-  const [asOwner, setAsOwner] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [edit, setEdit] = useState<null | { title: string; description: string; rewardOffer: string; deadline: string }>(null);
@@ -117,11 +127,11 @@ export function ChallengeDetailView({ params }: { params: Promise<{ id: string }
   const now = useNow();
   const [confirmCancel, setConfirmCancel] = useState(false);
 
-  if (!ch) return <NotFoundScreen>없는 챌린지예요.</NotFoundScreen>;
+  const owner = useUser(ch?.ownerId);
+  if (!ch && remote.status === "loading") return <LoadingScreen />;
+  if (!ch || remote.status === "not-found") return <NotFoundScreen>없는 챌린지예요.</NotFoundScreen>;
   const song = songById(songs, ch.songId);
-  const owner = userById(ch.ownerId);
-  const actorId = asOwner ? ch.ownerId : DEMO_ME_ID;
-  const isOwner = actorId === ch.ownerId;
+  const isOwner = !!me && me.id === ch.ownerId;
   if (ch.status === "draft" && !isOwner) return <NotFoundScreen>아직 공개되지 않은 챌린지예요.</NotFoundScreen>;
 
   const entries = covers.filter((c) => c.challengeId === ch.id && c.status === "valid");
@@ -131,12 +141,27 @@ export function ChallengeDetailView({ params }: { params: Promise<{ id: string }
   const accepting = isAcceptingEntries(ch, now);
   const joinHref = `/songs/${ch.songId}/sing?challenge=${encodeURIComponent(ch.id)}`;
 
-  const go = (to: ChallengeStatus) => {
-    const r = transitionChallenge(ch, to, actorId, { selectedCoverIds: picked, validCoverIds: entries.map((e) => e.id), now: eventNow() });
-    if (!r.ok) return setMsg({ kind: "err", text: r.error });
-    upsert(r.next);
-    setConfirmCancel(false);
-    setMsg({ kind: "ok", text: `'${CHALLENGE_STATUS_LABEL[to]}' 상태로 바꿨어요.` });
+  // 상태 전이·수정은 서버가 소유자·상태·마감(서버 시각) 규칙으로 검사한다
+  const go = async (to: ChallengeStatus) => {
+    if (busy) return;
+    // 서버가 같은 도메인 규칙(서버 시각)으로 다시 검사한다. 화면에서 먼저 걸리는 경우는 요청 없이 바로 알린다
+    const pre = transitionChallenge(ch, to, me?.id ?? "", { selectedCoverIds: picked, validCoverIds: entries.map((c) => c.id), now: eventNow() });
+    if (!pre.ok) {
+      setMsg({ kind: "err", text: pre.error });
+      return;
+    }
+    setBusy(true);
+    try {
+      const next = await apiFetch<Challenge>(`/api/challenges/${ch.id}/transition`, { json: { to, ...(to === "selected" ? { selectedCoverIds: picked } : {}) } });
+      merge({ challenges: [next] });
+      setConfirmCancel(false);
+      setMsg({ kind: "ok", text: `'${CHALLENGE_STATUS_LABEL[to]}' 상태로 바꿨어요.` });
+    } catch (e) {
+      setMsg({ kind: "err", text: msgOf(e) });
+      remote.reload();
+    } finally {
+      setBusy(false);
+    }
   };
 
   const ACTION_LABEL: Partial<Record<ChallengeStatus, string>> = { open: "공개하고 참여 받기", closed: "참여 마감", selected: "선정 확정", cancelled: "챌린지 취소" };
@@ -161,14 +186,6 @@ export function ChallengeDetailView({ params }: { params: Promise<{ id: string }
       }
       wide
     >
-      <DemoNote>
-        시연 화면이에요.{" "}
-        <label className="inline-flex items-center gap-1.5 font-bold">
-          <input type="checkbox" className="h-5 w-5 accent-[var(--c-ink)]" checked={asOwner} onChange={(e) => { setAsOwner(e.target.checked); setMsg(null); }} data-testid="as-owner" />
-          창작자({owner?.name}) 시점으로 보기
-        </label>
-      </DemoNote>
-
       {msg && (
         <p role={msg.kind === "err" ? "alert" : "status"} className={`mb-3 rounded-md border-[1.5px] border-ink px-3 py-2 font-semibold ${msg.kind === "err" ? "bg-white text-danger-ink" : "bg-white text-ok"}`} data-testid="ch-msg">
           {msg.text}
@@ -182,31 +199,40 @@ export function ChallengeDetailView({ params }: { params: Promise<{ id: string }
             {edit ? (
               <form
                 noValidate
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
-                  // 화면에 보이는 필드만 보내고, 허용 여부·날짜 규칙은 도메인 함수가 다시 검사한다
-                  const r = applyChallengeEdit(
-                    ch,
-                    {
-                      title: fields.includes("title") ? edit.title : undefined,
-                      description: fields.includes("description") ? edit.description : undefined,
-                      rewardOffer: fields.includes("rewardOffer") ? edit.rewardOffer : undefined,
-                      deadlineDate: fields.includes("deadline") ? edit.deadline : undefined,
-                    },
-                    actorId,
-                    eventNow(),
-                  );
-                  if (!r.ok) {
-                    setEditErrors(r.errors);
-                    const first = (["title", "description", "rewardOffer", "deadline"] as const).find((k) => r.errors[k]);
+                  if (busy) return;
+                  // 화면에 보이는 필드만 보내고, 허용 여부·날짜 규칙은 서버가 같은 도메인 규칙으로 다시 검사한다
+                  const input = {
+                    title: fields.includes("title") ? edit.title : undefined,
+                    description: fields.includes("description") ? edit.description : undefined,
+                    rewardOffer: fields.includes("rewardOffer") ? edit.rewardOffer : undefined,
+                    deadlineDate: fields.includes("deadline") ? edit.deadline : undefined,
+                  };
+                  const pre = applyChallengeEdit(ch, input, me?.id ?? "", eventNow());
+                  if (!pre.ok) {
+                    setEditErrors(pre.errors);
+                    const first = (["title", "description", "rewardOffer", "deadline"] as const).find((k) => pre.errors[k]);
                     if (first) document.getElementById(`${uid}-ed-${first}`)?.focus();
-                    else setMsg({ kind: "err", text: r.errors.form ?? "수정하지 못했어요." });
+                    else if (pre.errors.form) setMsg({ kind: "err", text: pre.errors.form });
                     return;
                   }
-                  upsert(r.next);
-                  setEdit(null);
-                  setEditErrors({});
-                  setMsg({ kind: "ok", text: "수정했어요." });
+                  setBusy(true);
+                  try {
+                    const next = await apiFetch<Challenge>(`/api/challenges/${ch.id}`, { method: "PATCH", json: input });
+                    merge({ challenges: [next] });
+                    setEdit(null);
+                    setEditErrors({});
+                    setMsg({ kind: "ok", text: "수정했어요." });
+                  } catch (err) {
+                    const fe = (err instanceof ApiClientError ? err.fields : {}) as Partial<Record<EditableField | "form", string>>;
+                    setEditErrors(fe);
+                    const first = (["title", "description", "rewardOffer", "deadline"] as const).find((k) => fe[k]);
+                    if (first) document.getElementById(`${uid}-ed-${first}`)?.focus();
+                    else setMsg({ kind: "err", text: fe.form ?? msgOf(err) });
+                  } finally {
+                    setBusy(false);
+                  }
                 }}
                 data-testid="ch-edit"
               >
@@ -243,7 +269,7 @@ export function ChallengeDetailView({ params }: { params: Promise<{ id: string }
                 </EditField>
                 {ch.status === "open" && <p className="field-hint">참여를 받기 시작한 뒤에는 제목과 보상 제안을 바꿀 수 없어요.</p>}
                 <div className="mt-3 flex gap-2">
-                  <button type="submit" className="btn-cta">저장</button>
+                  <button type="submit" className="btn-cta" disabled={busy}>저장</button>
                   <button type="button" className="btn-key" onClick={() => { setEdit(null); setEditErrors({}); }}>취소</button>
                 </div>
               </form>
@@ -305,7 +331,7 @@ export function ChallengeDetailView({ params }: { params: Promise<{ id: string }
                         </span>
                       </span>
                       {selected && <span className="badge-yellow text-[13px]">선정</span>}
-                      <CoverVideoLink cover={c} singerName={singer?.name ?? "나"} />
+                      <CoverVideoLink cover={c} singerName={singer?.name ?? "가창자"} />
                     </li>
                   );
                 })}
@@ -326,8 +352,19 @@ export function ChallengeDetailView({ params }: { params: Promise<{ id: string }
                   type="checkbox"
                   className="mt-0.5 h-6 w-6 shrink-0 accent-[var(--c-ink)]"
                   checked={ch.rewardConfirmedByParties}
-                  disabled={!isOwner}
-                  onChange={(e) => upsert({ ...ch, rewardConfirmedByParties: e.target.checked })}
+                  disabled={!isOwner || busy}
+                  onChange={async (e) => {
+                    const value = e.target.checked;
+                    setBusy(true);
+                    try {
+                      merge({ challenges: [await apiFetch<Challenge>(`/api/challenges/${ch.id}/reward-confirm`, { json: { value } })] });
+                    } catch (err) {
+                      setMsg({ kind: "err", text: msgOf(err) });
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                  data-testid="reward-confirm"
                 />
                 <span>
                   <b>당사자 확인: 보상을 주고받았어요</b>
@@ -351,7 +388,7 @@ export function ChallengeDetailView({ params }: { params: Promise<{ id: string }
                   {allowed
                     .filter((s) => s !== "cancelled")
                     .map((to) => (
-                      <button key={to} type="button" className="btn-cta" onClick={() => go(to)} data-testid={`to-${to}`}>
+                      <button key={to} type="button" className="btn-cta" disabled={busy} onClick={() => go(to)} data-testid={`to-${to}`}>
                         {ACTION_LABEL[to]}
                         {to === "selected" && picked.length > 0 ? ` (${picked.length})` : ""}
                       </button>
@@ -359,9 +396,9 @@ export function ChallengeDetailView({ params }: { params: Promise<{ id: string }
                   {allowed.includes("cancelled") &&
                     (confirmCancel ? (
                       <div className="rounded-md border-[1.5px] border-danger-ink p-3">
-                        <p className="mb-2 text-[15px] font-semibold text-danger-ink">취소하면 되돌릴 수 없어요. 실제 서비스에서는 참여자에게 취소 알림이 가요(시연에서는 보내지 않아요).</p>
+                        <p className="mb-2 text-[15px] font-semibold text-danger-ink">취소하면 되돌릴 수 없어요. 참여자에게 취소 알림이 가요.</p>
                         <div className="flex gap-2">
-                          <button type="button" className="btn-key flex-1 border-danger-ink text-danger-ink" onClick={() => go("cancelled")} data-testid="to-cancelled">
+                          <button type="button" className="btn-key flex-1 border-danger-ink text-danger-ink" disabled={busy} onClick={() => go("cancelled")} data-testid="to-cancelled">
                             취소 확정
                           </button>
                           <button type="button" className="btn-key flex-1" onClick={() => setConfirmCancel(false)}>
@@ -398,16 +435,30 @@ export function ChallengeDetailView({ params }: { params: Promise<{ id: string }
 
 export function ChallengeNewView() {
   const songs = useStore((s) => s.songs);
-  const upsert = useStore((s) => s.upsertChallenge);
+  const me = useStore((s) => s.me);
+  const hydrated = useStore((s) => s.hydrated);
+  const merge = useStore((s) => s.merge);
   const router = useRouter();
   const uid = useId();
-  const mine = songs.filter((s) => s.creatorId === DEMO_ME_ID && isPublic(s) && s.coverPolicy === "open");
-  const [f, setF] = useState({ songId: mine[0]?.id ?? "", title: "", description: "", rewardOffer: "", deadline: "" });
+  const mine = songs.filter((s) => !!me && s.creatorId === me.id && isPublic(s) && s.coverPolicy === "open");
+  const [f, setF] = useState({ songId: "", title: "", description: "", rewardOffer: "", deadline: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const songId = f.songId || mine[0]?.id || "";
 
-  const save = (status: "draft" | "open") => {
+  if (!hydrated) return <LoadingScreen />;
+  if (!me) {
+    return (
+      <PageScreen title="챌린지 만들기" meta="곡 커버는 챌린지 없이도 받을 수 있어요. 기간을 정해 참여작을 모으고 선정하고 싶을 때 만드세요.">
+        <LoginRequired next="/challenges/new">챌린지를 만들려면 로그인하세요. 내가 등록한 공개 곡으로 만들 수 있어요.</LoginRequired>
+      </PageScreen>
+    );
+  }
+
+  const save = async (status: "draft" | "open") => {
+    if (busy) return;
     const er: Record<string, string> = {};
-    if (!f.songId) er.songId = "챌린지를 열 곡을 고르세요.";
+    if (!songId) er.songId = "챌린지를 열 곡을 고르세요.";
     if (!f.title.trim()) er.title = "챌린지 제목을 입력하세요.";
     const dl = kstDateToDeadline(f.deadline);
     if (!dl.ok) er.deadline = dl.error;
@@ -415,20 +466,21 @@ export function ChallengeNewView() {
     setErrors(er);
     const first = Object.keys(er)[0];
     if (first) return document.getElementById(`${uid}-${first}`)?.focus();
-    const ch: Challenge = {
-      id: `ch-${Date.now()}`,
-      songId: f.songId,
-      ownerId: DEMO_ME_ID,
-      title: f.title.trim().slice(0, 60),
-      description: f.description.trim().slice(0, 2000),
-      rewardOffer: f.rewardOffer.trim() ? f.rewardOffer.trim().slice(0, 200) : null,
-      deadline: (dl as { ok: true; iso: string }).iso,
-      status,
-      selectedCoverIds: [],
-      rewardConfirmedByParties: false,
-    };
-    upsert(ch);
-    router.push(`/challenges/${ch.id}`);
+    setBusy(true);
+    try {
+      const ch = await apiFetch<Challenge>("/api/challenges", {
+        json: { songId, title: f.title.trim(), description: f.description.trim(), rewardOffer: f.rewardOffer.trim(), deadlineDate: f.deadline, publish: status === "open" },
+      });
+      merge({ challenges: [ch] });
+      router.push(`/challenges/${ch.id}`);
+    } catch (e) {
+      const fe = e instanceof ApiClientError ? e.fields : {};
+      setErrors(Object.keys(fe).length ? fe : { title: msgOf(e) });
+      const k = Object.keys(fe)[0] ?? "title";
+      document.getElementById(`${uid}-${k}`)?.focus();
+    } finally {
+      setBusy(false);
+    }
   };
 
   const err = (k: string) => errors[k] && <p id={`${uid}-${k}-err`} className="field-error" role="alert">{errors[k]}</p>;
@@ -436,10 +488,9 @@ export function ChallengeNewView() {
 
   return (
     <PageScreen title="챌린지 만들기" meta="곡 커버는 챌린지 없이도 받을 수 있어요. 기간을 정해 참여작을 모으고 선정하고 싶을 때 만드세요.">
-      <DemoNote>시연 화면이에요. 내 계정(하늘수)의 공개 곡으로만 만들 수 있어요.</DemoNote>
       <Paper as="form" onSubmit={(e: React.FormEvent) => { e.preventDefault(); save("open"); }} noValidate>
         <label htmlFor={`${uid}-songId`} className="field-label">곡</label>
-        <select id={`${uid}-songId`} className="input" value={f.songId} onChange={(e) => setF({ ...f, songId: e.target.value })} {...inv("songId")}>
+        <select id={`${uid}-songId`} className="input" value={songId} onChange={(e) => setF({ ...f, songId: e.target.value })} {...inv("songId")}>
           {mine.length === 0 && <option value="">공개된 내 곡이 없어요</option>}
           {mine.map((s) => (
             <option key={s.id} value={s.id}>
@@ -461,10 +512,10 @@ export function ChallengeNewView() {
         <p className="field-hint">{DEADLINE_RULE}</p>
         {err("deadline")}
         <div className="mt-5 grid grid-cols-2 gap-2">
-          <button type="button" className="btn-key" onClick={() => save("draft")} data-testid="ch-save-draft">
+          <button type="button" className="btn-key" disabled={busy} onClick={() => save("draft")} data-testid="ch-save-draft">
             작성 중으로 저장
           </button>
-          <button type="submit" className="btn-cta" data-testid="ch-publish">
+          <button type="submit" className="btn-cta" disabled={busy} data-testid="ch-publish">
             공개하기
           </button>
         </div>

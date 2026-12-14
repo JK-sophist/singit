@@ -1,9 +1,9 @@
 import { Suspense } from "react";
-import { songs } from "@/lib/demo/fixtures";
 import { SingView } from "@/components/pages/SingView";
 
+// Cache Components는 최소 하나의 경로를 미리 만들어야 한다. 실제 데이터는 화면에서 API로 불러온다.
 export function generateStaticParams() {
-  return songs.map((s) => ({ id: s.id }));
+  return [{ id: "_" }];
 }
 
 export default function SingPage({ params }: PageProps<"/songs/[id]/sing">) {

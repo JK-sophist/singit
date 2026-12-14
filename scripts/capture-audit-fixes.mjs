@@ -149,7 +149,7 @@ await scenario("A10-cover-success-notice", M, async (page, vis) => {
 });
 await scenario("A10-upload-success", M, async (page, vis) => {
   await page.goto(`${base}/upload`);
-  await vis(page.getByTestId("audio-file")).setInputFiles(path.join(process.cwd(), "public/demo-audio/tone-1003.mp3"));
+  await vis(page.getByTestId("audio-file")).setInputFiles(path.join(process.cwd(), "demo/media/tone-1003.mp3"));
   await vis(page.getByTestId("audio-result")).filter({ hasText: "검사 통과" }).waitFor();
   await vis(page.getByTestId("title")).fill("검수 확인용 노래");
   await vis(page.getByTestId("genre")).selectOption("인디");

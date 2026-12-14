@@ -28,7 +28,7 @@ export function coverStateLabel(state: CoverState, voices: number): string {
 
 /** 공개 조건: 권리 확인됨 + 게시중단되지 않음. 홈·탐색·프로필·상세·참여·재생이 모두 이 함수를 쓴다. */
 export function isPublic(song: Song): boolean {
-  return song.rightsStatus === "confirmed" && song.moderationStatus !== "taken-down";
+  return song.rightsStatus === "confirmed" && song.moderationStatus !== "taken-down" && !song.unavailable;
 }
 
 export type HiddenReason = "taken-down" | "rights-pending" | "rights-rejected";
@@ -99,7 +99,7 @@ export type TransitionResult = { ok: true; next: Challenge } | { ok: false; erro
 
 /* ---------- 마감 시각 ----------
  * 규칙: 화면에서 고른 날짜(YYYY-MM-DD)의 한국시간 23:59:59가 마감 시각이다. 저장은 UTC ISO.
- * 마감 시각이 지나면 상태 문자열이 'open'이어도 새 참여를 받지 않는다(자동 상태 전이는 Phase 2 서버 작업).
+ * 마감 시각이 지나면 상태 문자열이 'open'이어도 새 참여를 받지 않는다(서버는 읽기·쓰기 때 마감된 챌린지를 closed로 바꾸고 감사 로그를 남긴다).
  */
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
@@ -253,7 +253,8 @@ const SNS_HOSTS: Record<string, Cover["platform"]> = {
 
 export const SNS_ALLOWED_LABEL = "YouTube, Instagram, TikTok";
 
-export type SnsCheck = { ok: true; platform: Cover["platform"]; normalized: string } | { ok: false; error: string };
+/** normalized: 화면에 보여 줄 표준 주소. videoKey: 같은 영상인지 판단하는 키(youtu.be와 watch?v=가 같은 영상이면 같은 키) */
+export type SnsCheck = { ok: true; platform: Cover["platform"]; normalized: string; videoKey: string } | { ok: false; error: string };
 
 export function validateSnsUrl(raw: string): SnsCheck {
   const input = raw.trim();
@@ -273,7 +274,17 @@ export function validateSnsUrl(raw: string): SnsCheck {
   if (!platform) return { ok: false, error: `${SNS_ALLOWED_LABEL} 영상 주소만 등록할 수 있어요.` };
   const normalized = singleVideoUrl(platform, host, u);
   if (!normalized) return { ok: false, error: NOT_SINGLE_VIDEO };
-  return { ok: true, platform, normalized };
+  return { ok: true, platform, normalized, videoKey: videoKeyOf(platform, normalized) };
+}
+
+/** 표준 주소 → 영상 식별 키. YouTube는 watch·youtu.be·shorts가 모두 같은 영상 ID를 쓴다. */
+function videoKeyOf(platform: Cover["platform"], normalized: string): string {
+  const u = new URL(normalized);
+  const parts = u.pathname.split("/").filter(Boolean);
+  if (platform === "youtube") return `youtube:${u.searchParams.get("v") ?? parts[parts.length - 1]}`;
+  if (platform === "instagram") return `instagram:${parts[1]}`;
+  if (u.hostname === "vm.tiktok.com") return `tiktok-short:${parts[0]}`;
+  return `tiktok:${parts[2]}`;
 }
 
 const NOT_SINGLE_VIDEO = "채널·프로필·재생목록·검색 주소가 아니라 영상 하나의 주소를 넣어 주세요. 영상의 공유 버튼으로 복사한 주소면 돼요.";
@@ -315,7 +326,7 @@ function singleVideoUrl(platform: Cover["platform"], host: string, u: URL): stri
   return null;
 }
 
-/* ---------- 업로드 파일 검증 (Phase 1: 브라우저, Phase 2: 서버에서 동일 규칙 재검증) ---------- */
+/* ---------- 업로드 파일 검증 (브라우저 1차 확인. 서버가 같은 규칙과 ffprobe로 다시 검증) ---------- */
 export const MAX_AUDIO_BYTES = 30 * 1024 * 1024;
 export const AUDIO_ACCEPT = ".mp3,.wav,.m4a,.flac,.ogg,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,audio/flac,audio/ogg";
 
@@ -355,6 +366,9 @@ export function validateAudioFile(meta: { name: string; size: number; type: stri
 }
 
 /* ---------- 표시 ---------- */
+/** 등록시각의 출처 표시 */
+export const CLOCK_LABEL: Record<"server" | "demo-fixture", string> = { server: "서버 UTC 기록", "demo-fixture": "시연 데이터 고정값" };
+
 export function formatUtc(iso: string): string {
   return iso.replace("T", " ").replace(/\.\d+Z$|Z$/, " UTC");
 }

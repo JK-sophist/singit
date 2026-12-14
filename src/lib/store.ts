@@ -1,10 +1,16 @@
 "use client";
 
+/**
+ * 클라이언트 상태. 서버(API)가 원본이고, 여기 있는 곡·커버·챌린지·사용자는 화면용 캐시다.
+ * - 처음 화면이 열리면 boot()가 로그인 정보와 카탈로그(/api/catalog)를 불러온다.
+ * - 변경(등록·신고·챌린지 처리 등)은 API를 부르고, 서버가 돌려준 결과로 캐시를 갱신한다.
+ * - 브라우저에 저장하는 것은 화면 선호(선택곡·필터)와 로그인 전 예약 목록뿐이다. 운영 데이터는 저장하지 않는다.
+ */
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import * as demo from "./demo/fixtures";
-import type { Challenge, Cover, Report, RightsStatus, Song } from "./types";
-import { isPublic, type FilterKey } from "./domain";
+import { apiFetch } from "./api";
+import { isAcceptingEntries, isPublic, type FilterKey } from "./domain";
+import type { Challenge, Cover, Me, Notice, Song, User } from "./types";
 
 export type PlayerStatus = "idle" | "loading" | "playing" | "paused" | "error";
 /** 원곡 미리듣기 | MR. 둘 다 같은 전역 오디오 하나로 재생한다. */
@@ -22,163 +28,229 @@ export interface PlayerState {
   duration: number;
 }
 
-interface DemoData {
+export interface Bundle {
+  songs?: Song[];
+  covers?: Cover[];
+  challenges?: Challenge[];
+  users?: User[];
+}
+
+interface State {
   songs: Song[];
   covers: Cover[];
   challenges: Challenge[];
-  reports: Report[];
-  readNoticeIds: string[];
-}
-
-interface State extends DemoData {
+  users: Record<string, User>;
+  me: Me | null;
+  /** 서버가 시연 모드(SINGIT_DEMO_MODE=true)로 실행 중인지. 헤더 DEMO 표시에 쓴다 */
+  demoMode: boolean;
+  notices: Notice[];
+  /** 로그인 확인과 카탈로그 첫 로딩이 끝났는지 */
+  hydrated: boolean;
+  /** 카탈로그를 불러오지 못한 경우 안내 문구 */
+  loadError: string | null;
   selectedSongId: string;
   filter: FilterKey;
   queue: string[];
-  loggedIn: boolean;
   player: PlayerState;
   numberPadOpen: boolean;
   queueOpen: boolean;
-  hydrated: boolean;
 
+  boot: () => Promise<void>;
+  refreshCatalog: () => Promise<void>;
+  /** 서버 응답으로 캐시 갱신(같은 id는 교체) */
+  merge: (b: Bundle) => void;
+  setMe: (me: Me | null) => Promise<void>;
   selectSong: (id: string) => void;
   setFilter: (f: FilterKey) => void;
   toggleQueue: (id: string) => void;
   removeFromQueue: (id: string) => void;
-  setLoggedIn: (v: boolean) => void;
   setPlayer: (p: Partial<PlayerState>) => void;
   openNumberPad: (v: boolean) => void;
   openQueue: (v: boolean) => void;
-  addCover: (c: Cover) => void;
-  addSong: (s: Song) => void;
-  upsertChallenge: (c: Challenge) => void;
-  addReport: (r: Report) => void;
-  updateReport: (r: Report) => void;
-  updateSong: (id: string, patch: Partial<Song>) => void;
-  updateCover: (id: string, patch: Partial<Cover>) => void;
-  /** 운영자 권리 처리: 상태 변경과 이력 기록을 함께 한다 */
-  reviewRights: (songId: string, to: RightsStatus, reason: string, actor: string) => void;
-  /** 소유자 권리 정보 보완 제출 → 다시 확인 대기 */
-  resubmitRights: (songId: string, rights: Song["rights"], reason: string, actor: string) => void;
-  markNoticesRead: (ids: string[]) => void;
-  resetDemo: () => void;
+  setNotices: (n: Notice[]) => void;
+  markNoticesRead: (ids: string[]) => Promise<void>;
 }
 
-const initialData = (): DemoData => ({
-  songs: demo.songs,
-  covers: demo.covers,
-  challenges: demo.challenges,
-  reports: demo.reports,
-  readNoticeIds: demo.notices.filter((n) => n.read).map((n) => n.id),
-});
+const upsert = <T extends { id: string }>(list: T[], items: T[] | undefined): T[] => {
+  if (!items?.length) return list;
+  const byId = new Map(list.map((x) => [x.id, x]));
+  for (const it of items) byId.set(it.id, it);
+  return Array.from(byId.values());
+};
 
-/** 선택곡이 비공개(게시중단·권리 미확인)가 되면 공개 곡으로 바꾼다 */
-function safeSelected(songs: Song[], selectedId: string): string {
+/** 기본 선택곡: 참여를 받는 챌린지가 있는 공개 곡 중 마감이 가장 가까운 곡, 없으면 번호가 가장 작은 공개 곡 */
+function defaultSongId(songs: Song[], challenges: Challenge[]): string {
+  const now = Date.now();
+  const pub = new Set(songs.filter(isPublic).map((s) => s.id));
+  const featured = challenges
+    .filter((c) => pub.has(c.songId) && isAcceptingEntries(c, now))
+    .sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline))[0];
+  if (featured) return featured.songId;
+  return [...songs].filter(isPublic).sort((a, b) => a.number - b.number)[0]?.id ?? "";
+}
+
+/** 선택곡이 비공개(게시중단·권리 미확인)거나 없으면 기본 선택곡으로 바꾼다 */
+function safeSelected(songs: Song[], challenges: Challenge[], selectedId: string): string {
   const cur = songs.find((s) => s.id === selectedId);
   if (cur && isPublic(cur)) return selectedId;
-  const def = songs.find((s) => s.id === demo.DEFAULT_SELECTED_SONG_ID);
-  if (def && isPublic(def)) return def.id;
-  return songs.find(isPublic)?.id ?? selectedId;
+  return defaultSongId(songs, challenges);
+}
+
+const QUEUE_LIMIT = 100;
+
+/** merge 순번과 항목별 마지막 merge 순번. 늦게 도착한 목록 응답이 더 새 값을 덮어쓰지 않게 한다 */
+let mergeSeq = 0;
+const touched = new Map<string, number>();
+
+let queueSave: ReturnType<typeof setTimeout> | null = null;
+function saveQueue(queue: string[]) {
+  if (queueSave) clearTimeout(queueSave);
+  queueSave = setTimeout(() => {
+    void apiFetch<{ songIds: string[] }>("/api/me/queue", { method: "PUT", json: { songIds: queue } })
+      .then((r) => useStore.setState({ queue: r.songIds }))
+      .catch(() => undefined);
+  }, 250);
 }
 
 export const useStore = create<State>()(
   persist(
-    (set) => ({
-      ...initialData(),
-      selectedSongId: demo.DEFAULT_SELECTED_SONG_ID,
+    (set, get) => ({
+      songs: [],
+      covers: [],
+      challenges: [],
+      users: {},
+      me: null,
+      demoMode: false,
+      notices: [],
+      hydrated: false,
+      loadError: null,
+      selectedSongId: "",
       filter: "waiting-first",
       queue: [],
-      loggedIn: false,
       player: { songId: null, mode: "original", status: "idle", error: null, errorDetail: null, position: 0, duration: 0 },
       numberPadOpen: false,
       queueOpen: false,
-      hydrated: false,
+
+      boot: async () => {
+        try {
+          const { user, demoMode } = await apiFetch<{ user: Me | null; csrfToken: string; demoMode: boolean }>("/api/auth/me");
+          set({ me: user, demoMode });
+          await get().refreshCatalog();
+          if (user) await loadPrivate(user);
+          set({ hydrated: true, loadError: null });
+        } catch {
+          set({ hydrated: true, loadError: "곡 목록을 불러오지 못했어요. 네트워크 연결을 확인하고 새로고침해 주세요." });
+        }
+      },
+
+      refreshCatalog: async () => {
+        const started = mergeSeq;
+        const b = await apiFetch<Required<Bundle>>("/api/catalog");
+        set((s) => {
+          // 요청을 보낸 뒤 다른 응답(상태 변경 등)으로 갱신된 항목은 더 새 값이므로 이 목록으로 덮어쓰지 않는다
+          const newer = (id: string) => (touched.get(id) ?? -1) > started;
+          const keep = <T extends { id: string }>(cur: T[], incoming: T[]) => {
+            const ids = new Set(incoming.map((x) => x.id));
+            return [...incoming.map((x) => (newer(x.id) ? (cur.find((c) => c.id === x.id) ?? x) : x)), ...cur.filter((x) => !ids.has(x.id) && newer(x.id))];
+          };
+          // 전에 보이던 곡이 목록에서 빠졌으면(게시중단·비공개 전환) '들을 수 없음'으로 남겨
+          // 재생 중이면 멈추고 예약 목록에서 이유를 안내한다. 공개 화면에는 나오지 않는다.
+          const listed = keep(s.songs, b.songs);
+          const ids = new Set(listed.map((x) => x.id));
+          const songs = [...listed, ...s.songs.filter((x) => !ids.has(x.id)).map((x) => ({ ...x, unavailable: true }))];
+          const challenges = keep(s.challenges, b.challenges);
+          return {
+            songs,
+            covers: keep(s.covers, b.covers),
+            challenges,
+            users: { ...s.users, ...Object.fromEntries(b.users.map((u) => [u.id, u])) },
+            selectedSongId: safeSelected(songs, challenges, s.selectedSongId),
+            queue: s.queue.filter((id) => songs.some((x) => x.id === id)),
+          };
+        });
+      },
+
+      merge: (b) =>
+        set((s) => {
+          mergeSeq += 1;
+          for (const x of [...(b.songs ?? []), ...(b.covers ?? []), ...(b.challenges ?? [])]) touched.set(x.id, mergeSeq);
+          const songs = upsert(s.songs, b.songs);
+          const challenges = upsert(s.challenges, b.challenges);
+          return {
+            songs,
+            covers: upsert(s.covers, b.covers),
+            challenges,
+            users: b.users?.length ? { ...s.users, ...Object.fromEntries(b.users.map((u) => [u.id, u])) } : s.users,
+            selectedSongId: safeSelected(songs, challenges, s.selectedSongId),
+          };
+        }),
+
+      setMe: async (me) => {
+        const guestQueue = get().queue;
+        set({ me, notices: [], ...(me ? {} : { queue: [] }) });
+        await get().refreshCatalog().catch(() => undefined);
+        if (me) await loadPrivate(me, guestQueue);
+      },
 
       selectSong: (id) => set({ selectedSongId: id }),
       setFilter: (filter) => set({ filter }),
-      toggleQueue: (id) =>
-        set((s) => ({ queue: s.queue.includes(id) ? s.queue.filter((q) => q !== id) : [...s.queue, id] })),
-      removeFromQueue: (id) => set((s) => ({ queue: s.queue.filter((q) => q !== id) })),
-      setLoggedIn: (loggedIn) => set({ loggedIn }),
+      toggleQueue: (id) => {
+        const cur = get().queue;
+        const next = cur.includes(id) ? cur.filter((q) => q !== id) : [...cur, id].slice(-QUEUE_LIMIT);
+        set({ queue: next });
+        if (get().me) saveQueue(next);
+      },
+      removeFromQueue: (id) => {
+        const next = get().queue.filter((q) => q !== id);
+        set({ queue: next });
+        if (get().me) saveQueue(next);
+      },
       setPlayer: (p) => set((s) => ({ player: { ...s.player, ...p } })),
       openNumberPad: (numberPadOpen) => set({ numberPadOpen }),
       openQueue: (queueOpen) => set({ queueOpen }),
-      addCover: (c) => set((s) => ({ covers: [...s.covers, c] })),
-      addSong: (song) => set((s) => ({ songs: [...s.songs, song] })),
-      upsertChallenge: (c) =>
-        set((s) => ({
-          challenges: s.challenges.some((x) => x.id === c.id)
-            ? s.challenges.map((x) => (x.id === c.id ? c : x))
-            : [...s.challenges, c],
-        })),
-      addReport: (r) => set((s) => ({ reports: [...s.reports, r] })),
-      updateReport: (r) => set((s) => ({ reports: s.reports.map((x) => (x.id === r.id ? r : x)) })),
-      updateSong: (id, patch) =>
-        set((s) => {
-          const songs = s.songs.map((x) => (x.id === id ? { ...x, ...patch } : x));
-          return { songs, selectedSongId: safeSelected(songs, s.selectedSongId) };
-        }),
-      reviewRights: (songId, to, reason, actor) =>
-        set((s) => {
-          const at = new Date().toISOString();
-          const songs = s.songs.map((x) =>
-            x.id === songId ? { ...x, rightsStatus: to, rightsLog: [...x.rightsLog, { at, actor, from: x.rightsStatus, to, reason }] } : x,
-          );
-          return { songs, selectedSongId: safeSelected(songs, s.selectedSongId) };
-        }),
-      resubmitRights: (songId, rights, reason, actor) =>
-        set((s) => {
-          const at = new Date().toISOString();
-          const songs = s.songs.map((x) =>
-            x.id === songId
-              ? { ...x, rights, rightsStatus: "pending" as const, rightsLog: [...x.rightsLog, { at, actor, from: x.rightsStatus, to: "pending" as const, reason }] }
-              : x,
-          );
-          return { songs, selectedSongId: safeSelected(songs, s.selectedSongId) };
-        }),
-      updateCover: (id, patch) => set((s) => ({ covers: s.covers.map((x) => (x.id === id ? { ...x, ...patch } : x)) })),
-      markNoticesRead: (ids) => set((s) => ({ readNoticeIds: Array.from(new Set([...s.readNoticeIds, ...ids])) })),
-      resetDemo: () =>
-        set({ ...initialData(), queue: [], selectedSongId: demo.DEFAULT_SELECTED_SONG_ID, filter: "waiting-first", loggedIn: false }),
+      setNotices: (notices) => set({ notices }),
+      markNoticesRead: async (ids) => {
+        if (!get().me || ids.length === 0) return;
+        const notices = await apiFetch<Notice[]>("/api/me/notifications", { json: { ids } });
+        set({ notices });
+      },
     }),
     {
-      name: "singit-demo-v3",
+      name: "singit-v4",
       storage: createJSONStorage(() => (typeof window === "undefined" ? undefined : window.localStorage) as Storage),
-      // SSR과 첫 클라이언트 렌더를 일치시키기 위해 마운트 후 수동 복원
+      // SSR과 첫 클라이언트 렌더를 일치시키기 위해 마운트 후 수동 복원(ClientBoot)
       skipHydration: true,
-      partialize: (s) => ({
-        queue: s.queue,
-        loggedIn: s.loggedIn,
-        selectedSongId: s.selectedSongId,
-        filter: s.filter,
-        // 시연 중 변경(등록·신고·운영자 처리)을 새로고침 후에도 유지. fixture가 바뀌면 name 버전을 올린다.
-        songs: s.songs,
-        covers: s.covers,
-        challenges: s.challenges,
-        reports: s.reports,
-        readNoticeIds: s.readNoticeIds,
-      }),
+      // 화면 선호와 로그인 전 예약 목록만 저장한다(로그인하면 예약 목록은 서버에 저장)
+      partialize: (s) => ({ selectedSongId: s.selectedSongId, filter: s.filter, queue: s.me ? [] : s.queue }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>;
-        const songs = p.songs ?? current.songs;
         return {
           ...current,
-          queue: p.queue ?? current.queue,
-          loggedIn: p.loggedIn ?? current.loggedIn,
-          selectedSongId: safeSelected(songs, p.selectedSongId ?? current.selectedSongId),
-          filter: p.filter ?? current.filter,
-          songs,
-          covers: p.covers ?? current.covers,
-          challenges: p.challenges ?? current.challenges,
-          reports: p.reports ?? current.reports,
-          readNoticeIds: p.readNoticeIds ?? current.readNoticeIds,
+          selectedSongId: typeof p.selectedSongId === "string" ? p.selectedSongId : current.selectedSongId,
+          filter: typeof p.filter === "string" ? p.filter : current.filter,
+          queue: Array.isArray(p.queue) ? p.queue.filter((x) => typeof x === "string").slice(0, QUEUE_LIMIT) : current.queue,
         };
-      },
-      onRehydrateStorage: () => () => {
-        useStore.setState({ hydrated: true });
       },
     },
   ),
 );
 
+/** 로그인 사용자의 예약 목록·알림. 로그인 전에 담아 둔 예약 목록은 서버 목록이 비어 있으면 옮긴다. */
+async function loadPrivate(me: Me, guestQueue: string[] = []) {
+  const [q, notices] = await Promise.all([
+    apiFetch<{ songIds: string[] }>("/api/me/queue").catch(() => ({ songIds: [] as string[] })),
+    apiFetch<Notice[]>("/api/me/notifications").catch(() => [] as Notice[]),
+  ]);
+  if (useStore.getState().me?.id !== me.id) return;
+  let queue = q.songIds;
+  if (queue.length === 0 && guestQueue.length > 0) {
+    queue = (await apiFetch<{ songIds: string[] }>("/api/me/queue", { method: "PUT", json: { songIds: guestQueue } }).catch(() => ({ songIds: [] }))).songIds;
+  }
+  useStore.setState({ queue, notices });
+}
+
 export const songById = (songs: Song[], id: string | null | undefined) => songs.find((s) => s.id === id);
-export const userById = (id: string) => demo.users.find((u) => u.id === id);
+/** 캐시에 있는 공개 프로필. 렌더 중에는 useUser를 쓰면 사용자 정보가 늦게 도착해도 다시 그린다. */
+export const userById = (id: string) => useStore.getState().users[id];
+export const useUser = (id: string | null | undefined) => useStore((s) => (id ? s.users[id] : undefined));
+export const useLoggedIn = () => useStore((s) => !!s.me);

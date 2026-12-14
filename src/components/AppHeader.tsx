@@ -1,16 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { notices } from "@/lib/demo/fixtures";
-import { useStore, userById } from "@/lib/store";
-import { DEMO_ME_ID } from "@/lib/demo/fixtures";
+import { useStore } from "@/lib/store";
 
 export function AppHeader() {
-  const loggedIn = useStore((s) => s.loggedIn);
-  const readIds = useStore((s) => s.readNoticeIds);
+  const me = useStore((s) => s.me);
+  const unread = useStore((s) => s.notices.filter((n) => !n.read).length);
   const hydrated = useStore((s) => s.hydrated);
-  const unread = hydrated ? notices.filter((n) => !readIds.includes(n.id)).length : 0;
-  const me = userById(DEMO_ME_ID);
+  const demoMode = useStore((s) => s.demoMode);
 
   return (
     <header className="sticky top-0 z-30 h-[var(--header-h)] bg-silver/95 backdrop-blur-sm">
@@ -19,7 +16,11 @@ export function AppHeader() {
           <Link href="/" className="text-[22px] font-black leading-none tracking-[-0.02em] text-ink lg:text-[28px]" aria-label="SINGIT 홈">
             SINGIT
           </Link>
-          <span className="tag-demo" title="Phase 1 시연용 프로토타입이에요. 입력한 내용은 이 브라우저에만 저장되고 서버로 보내지 않아요. 알림도 실제로 보내지 않아요.">DEMO</span>
+          {demoMode && (
+            <span className="tag-demo" title="시연 모드로 실행 중이에요. 시연 데이터가 함께 보이고, 결제와 외부 타임스탬프는 연동되지 않았어요." data-testid="demo-tag">
+              DEMO
+            </span>
+          )}
         </div>
         <nav aria-label="계정과 검색" className="flex items-center gap-1 text-[15px] font-semibold text-ink">
           <Link href="/explore?focus=search" className="rounded-md px-2 py-2.5 hover:bg-silver-lo/40">
@@ -31,12 +32,12 @@ export function AppHeader() {
               <span className="absolute right-0.5 top-1.5 h-2 w-2 rounded-full bg-red" aria-label={`읽지 않은 알림 ${unread}개`} />
             )}
           </Link>
-          {loggedIn ? (
-            <Link href="/my" className="rounded-md px-2 py-2.5 hover:bg-silver-lo/40">
-              {me?.name}
+          {me ? (
+            <Link href="/my" className="rounded-md px-2 py-2.5 hover:bg-silver-lo/40" data-testid="header-me">
+              {me.name}
             </Link>
           ) : (
-            <Link href="/login" className="rounded-md px-2 py-2.5 hover:bg-silver-lo/40">
+            <Link href="/login" className="rounded-md px-2 py-2.5 hover:bg-silver-lo/40" aria-busy={!hydrated}>
               로그인
             </Link>
           )}

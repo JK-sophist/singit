@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { use, useEffect, useId, useState } from "react";
-import { DEMO_ME_ID, notices, proofs, users } from "@/lib/demo/fixtures";
+import { useRouter, useSearchParams } from "next/navigation";
+import { use, useEffect, useId, useRef, useState } from "react";
+import { ApiClientError, apiFetch } from "@/lib/api";
 import {
+  CLOCK_LABEL,
   coverState,
   coverStateLabel,
   formatDate,
@@ -16,80 +17,228 @@ import {
   voiceCount,
   type HiddenReason,
 } from "@/lib/domain";
-import type { Song } from "@/lib/types";
-import { songById, useStore, userById } from "@/lib/store";
+import type { Challenge, Cover, Me, Notice, Report, Song, User } from "@/lib/types";
+import { songById, useStore, type Bundle } from "@/lib/store";
+import { useRemote } from "@/lib/useRemote";
 import { NotFoundScreen } from "../NotFoundScreen";
-import { BluePanel, DemoNote, EmptyState, PageScreen, Paper, PaperTitle, RowLink, Tabs } from "../ui";
+import { BluePanel, EmptyState, LoadingScreen, LoginRequired, PageScreen, Paper, PaperTitle, RowLink, StatusPill, Tabs } from "../ui";
 
-/* ---------- 로그인 ---------- */
+const msgOf = (e: unknown) => (e instanceof ApiClientError ? e.message : "잠시 후 다시 시도해 주세요.");
+
+/** 로그인 후 돌아갈 주소: 같은 사이트 안의 경로만 허용(외부 주소로 보내지 않음) */
+function safeNext(v: string | null): string {
+  if (!v || !v.startsWith("/") || v.startsWith("//") || v.startsWith("/\\")) return "/my";
+  return v;
+}
+
+/* ---------- 로그인·회원가입 ---------- */
 export function LoginView() {
-  const setLoggedIn = useStore((s) => s.setLoggedIn);
-  const loggedIn = useStore((s) => s.loggedIn);
+  const me = useStore((s) => s.me);
+  const hydrated = useStore((s) => s.hydrated);
+  const setMe = useStore((s) => s.setMe);
   const router = useRouter();
-  const me = userById(DEMO_ME_ID);
+  const search = useSearchParams();
+  const next = safeNext(search.get("next"));
+  const uid = useId();
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [f, setF] = useState({ email: "", password: "", handle: "", name: "" });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+
+  if (!hydrated) return <LoadingScreen />;
+
+  if (me) {
+    return (
+      <PageScreen title="로그인" meta="한 계정으로 곡을 올리는 창작자도, 커버하는 가창자도 될 수 있어요.">
+        <Paper>
+          <p className="text-[16px] font-semibold">{me.name}(으)로 로그인돼 있어요.</p>
+          <div className="mt-3 grid gap-2">
+            <Link href={next} className="btn-cta w-full">
+              계속하기
+            </Link>
+            <LogoutButton />
+          </div>
+        </Paper>
+      </PageScreen>
+    );
+  }
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    const er: Record<string, string> = {};
+    if (!f.email.trim()) er.email = "이메일을 입력하세요.";
+    if (!f.password) er.password = "비밀번호를 입력하세요.";
+    else if (mode === "register" && f.password.length < 10) er.password = "비밀번호는 10자 이상이어야 해요.";
+    if (mode === "register" && !/^[a-z0-9_]{3,20}$/.test(f.handle.trim().toLowerCase())) er.handle = "아이디는 영문 소문자·숫자·밑줄 3~20자예요.";
+    if (mode === "register" && !f.name.trim()) er.name = "이름을 입력하세요.";
+    setErrors(er);
+    const first = Object.keys(er)[0];
+    if (first) return document.getElementById(`${uid}-${first}`)?.focus();
+    setBusy(true);
+    try {
+      const body = mode === "login" ? { email: f.email, password: f.password } : { email: f.email, password: f.password, handle: f.handle, name: f.name };
+      const r = await apiFetch<{ user: Me }>(mode === "login" ? "/api/auth/login" : "/api/auth/register", { json: body });
+      await setMe(r.user);
+      router.push(next);
+    } catch (err) {
+      const fe = err instanceof ApiClientError ? err.fields : {};
+      setErrors(Object.keys(fe).length ? fe : { form: msgOf(err) });
+      const k = Object.keys(fe)[0];
+      if (k) document.getElementById(`${uid}-${k}`)?.focus();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const field = (k: "email" | "password" | "handle" | "name", label: string, props: React.InputHTMLAttributes<HTMLInputElement>, hint?: string) => (
+    <div className="mb-3">
+      <label htmlFor={`${uid}-${k}`} className="field-label">
+        {label}
+      </label>
+      <input
+        id={`${uid}-${k}`}
+        className="input"
+        value={f[k]}
+        onChange={(e) => setF({ ...f, [k]: e.target.value })}
+        aria-invalid={!!errors[k]}
+        aria-describedby={`${uid}-${k}-err${hint ? ` ${uid}-${k}-hint` : ""}`}
+        data-testid={`auth-${k}`}
+        {...props}
+      />
+      {hint && (
+        <p id={`${uid}-${k}-hint`} className="field-hint">
+          {hint}
+        </p>
+      )}
+      <p id={`${uid}-${k}-err`} className="field-error" role="alert">
+        {errors[k]}
+      </p>
+    </div>
+  );
+
   return (
-    <PageScreen title="로그인" meta="한 계정으로 곡을 올리는 창작자도, 커버하는 가창자도 될 수 있어요.">
-      <DemoNote>Phase 1 시연에서는 실제 인증을 하지 않아요. 시연 계정으로 화면을 둘러볼 수 있어요.</DemoNote>
-      <Paper>
-        <button
-          type="button"
-          className="btn-cta w-full"
-          onClick={() => {
-            setLoggedIn(true);
-            router.push("/my");
-          }}
-          data-testid="demo-login"
-        >
-          시연 계정({me?.name})으로 계속하기
-        </button>
-        {loggedIn && (
-          <button type="button" className="btn-key mt-3 w-full" onClick={() => setLoggedIn(false)}>
-            로그아웃
-          </button>
+    <PageScreen title={mode === "login" ? "로그인" : "회원가입"} meta="한 계정으로 곡을 올리는 창작자도, 커버하는 가창자도 될 수 있어요.">
+      <Paper as="form" onSubmit={submit} noValidate aria-label={mode === "login" ? "로그인" : "회원가입"}>
+        {field("email", "이메일", { type: "email", autoComplete: "email", inputMode: "email", maxLength: 254 })}
+        {field("password", "비밀번호", { type: "password", autoComplete: mode === "login" ? "current-password" : "new-password", maxLength: 128 }, mode === "register" ? "10자 이상. 아이디나 이메일이 들어간 비밀번호는 쓸 수 없어요." : undefined)}
+        {mode === "register" && field("handle", "아이디", { autoComplete: "username", maxLength: 20, autoCapitalize: "none" }, "프로필 주소에 쓰여요. 영문 소문자·숫자·밑줄 3~20자.")}
+        {mode === "register" && field("name", "이름", { autoComplete: "nickname", maxLength: 20 }, "곡과 커버에 표시되는 이름이에요.")}
+        {errors.form && (
+          <p className="field-error mb-3" role="alert" data-testid="auth-error">
+            {errors.form}
+          </p>
         )}
-        <div className="mt-5 border-t border-silver-lo pt-4">
-          <p className="field-label">이메일 로그인</p>
-          <p className="text-[15px] text-muted-silver">실제 계정 로그인은 Phase 2에서 연결해요.</p>
+        <button type="submit" className="btn-cta w-full" disabled={busy} data-testid="auth-submit">
+          {busy ? "확인하는 중…" : mode === "login" ? "로그인" : "가입하고 시작하기"}
+        </button>
+        <div className="mt-5 border-t border-silver-lo pt-4 text-[15px]">
+          {mode === "login" ? (
+            <p>
+              아직 계정이 없나요?{" "}
+              <button type="button" className="min-h-[44px] font-semibold text-blue underline underline-offset-4" onClick={() => { setMode("register"); setErrors({}); }} data-testid="to-register">
+                회원가입
+              </button>
+            </p>
+          ) : (
+            <p>
+              이미 계정이 있나요?{" "}
+              <button type="button" className="min-h-[44px] font-semibold text-blue underline underline-offset-4" onClick={() => { setMode("login"); setErrors({}); }} data-testid="to-login">
+                로그인
+              </button>
+            </p>
+          )}
+          <p className="field-hint">가입과 곡 등록은 무료예요.</p>
         </div>
       </Paper>
     </PageScreen>
   );
 }
 
+function LogoutButton() {
+  const setMe = useStore((s) => s.setMe);
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      className="btn-key w-full"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          await apiFetch("/api/auth/logout", { method: "POST" });
+        } finally {
+          await setMe(null);
+          setBusy(false);
+          router.push("/");
+        }
+      }}
+      data-testid="logout"
+    >
+      로그아웃
+    </button>
+  );
+}
+
 /* ---------- MY ---------- */
-type MyTab = "songs" | "covers" | "queue" | "proof";
+type MyTab = "songs" | "covers" | "challenges" | "queue" | "proof";
+
+interface Proof {
+  id: string;
+  songId: string;
+  kind: "test-certificate";
+  sha256: string;
+  registeredAt: string;
+  note: string;
+  createdAt: string;
+}
+
+interface Dashboard extends Required<Bundle> {
+  notices: Notice[];
+  proofs: Proof[];
+  reports: Report[];
+}
 
 export function MyView() {
-  const loggedIn = useStore((s) => s.loggedIn);
+  const me = useStore((s) => s.me);
   const hydrated = useStore((s) => s.hydrated);
   const songs = useStore((s) => s.songs);
   const covers = useStore((s) => s.covers);
   const queue = useStore((s) => s.queue);
   const removeFromQueue = useStore((s) => s.removeFromQueue);
-  const resetDemo = useStore((s) => s.resetDemo);
   const [tab, setTab] = useState<MyTab>("songs");
-  const [confirmReset, setConfirmReset] = useState(false);
-  const me = userById(DEMO_ME_ID)!;
+  const remote = useRemote<Dashboard>(me ? "/api/me" : null, { merge: (d) => ({ songs: d.songs, covers: d.covers, challenges: d.challenges, users: d.users }) });
 
-  if (!hydrated) return <p className="p-6 text-center">불러오는 중…</p>;
-  if (!loggedIn) {
+  if (!hydrated) return <LoadingScreen />;
+  if (!me) {
     return (
       <PageScreen title="MY" back={false} meta="내 곡, 참여작, 예약 곡을 보려면 로그인하세요.">
-        <Paper>
-          <Link href="/login" className="btn-cta w-full">
-            로그인
-          </Link>
-        </Paper>
+        <LoginRequired next="/my">로그인하면 내가 등록한 곡과 부른 곡을 볼 수 있어요.</LoginRequired>
       </PageScreen>
     );
   }
+  if (remote.status === "loading" || !remote.data) {
+    return remote.status === "error" ? <NotFoundScreen>{remote.error}</NotFoundScreen> : <LoadingScreen />;
+  }
 
-  const mySongs = songs.filter((s) => s.creatorId === DEMO_ME_ID);
-  const myCovers = covers.filter((c) => c.singerId === DEMO_ME_ID);
-  const myProofs = proofs.filter((p) => mySongs.some((s) => s.id === p.songId));
+  const d = remote.data;
+  const mySongs = songs.filter((s) => s.creatorId === me.id).sort((a, b) => b.number - a.number);
+  const myCovers = d.covers.map((c) => covers.find((x) => x.id === c.id) ?? c);
+  const myChallenges = d.challenges;
+  const pendingAppeals = d.reports.filter((r) => r.status === "taken-down" && r.target.type === "cover");
 
   return (
-    <PageScreen title={me.name} back={false} meta={me.bio} wide>
+    <PageScreen title={me.name} back={false} meta={me.bio || `@${me.handle}`} wide>
+      <ProfileEdit me={me} />
+      {pendingAppeals.length > 0 && (
+        <Paper aria-labelledby="my-appeals">
+          <PaperTitle id="my-appeals">게시중단된 내 커버</PaperTitle>
+          {pendingAppeals.map((r) => (
+            <AppealBox key={r.id} report={r} label={`${songById(songs, myCovers.find((c) => c.id === r.target.id)?.songId)?.title ?? "곡"} 커버`} onDone={remote.reload} />
+          ))}
+        </Paper>
+      )}
       <Tabs<MyTab>
         label="MY 메뉴"
         value={tab}
@@ -97,6 +246,7 @@ export function MyView() {
         items={[
           { key: "songs", label: `등록곡 ${mySongs.length}` },
           { key: "covers", label: `참여작 ${myCovers.length}` },
+          { key: "challenges", label: `챌린지 ${myChallenges.length}` },
           { key: "queue", label: `예약 ${queue.length}` },
           { key: "proof", label: "증명 이력" },
         ]}
@@ -109,7 +259,7 @@ export function MyView() {
             <ul className="divide-y divide-blue-line">
               {mySongs.map((s) => (
                 <li key={s.id}>
-                  <RowLink href={isPublic(s) ? `/songs/${s.id}` : `/my/songs/${s.id}`} testId={`my-song-${s.number}`}>
+                  <RowLink href={`/my/songs/${s.id}`} testId={`my-song-${s.number}`}>
                     <span className="font-retro w-[60px] shrink-0 text-[20px]">{s.number}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[17px] font-extrabold">{s.title}</span>
@@ -135,12 +285,14 @@ export function MyView() {
                 const s = songById(songs, c.songId);
                 return (
                   <li key={c.id}>
-                    <RowLink href={`/songs/${c.songId}`}>
-                      <span className="font-retro w-[60px] shrink-0 text-[20px]">{s?.number}</span>
+                    <RowLink href={s && isPublic(s) ? `/songs/${c.songId}` : "/my"}>
+                      <span className="font-retro w-[60px] shrink-0 text-[20px]">{s?.number ?? "---"}</span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[17px] font-extrabold">{s?.title}</span>
+                        <span className="block truncate text-[17px] font-extrabold">{s?.title ?? "지금은 볼 수 없는 곡"}</span>
                         <span className="block text-[14px] text-muted-blue">
                           {PLATFORM_LABEL[c.platform]}, {formatDate(c.createdAt)}
+                          {c.challengeId ? ", 챌린지 참여작" : ""}
+                          {c.status !== "valid" ? `, ${COVER_STATUS_LABEL[c.status]}` : ""}
                         </span>
                       </span>
                     </RowLink>
@@ -151,9 +303,32 @@ export function MyView() {
           )}
         </BluePanel>
       )}
+      {tab === "challenges" && (
+        <BluePanel title="내가 연 챌린지" count={myChallenges.length} id="my-challenges" action={<Link href="/challenges/new" className="chip">챌린지 만들기</Link>}>
+          {myChallenges.length === 0 ? (
+            <EmptyState>아직 연 챌린지가 없어요.</EmptyState>
+          ) : (
+            <ul className="divide-y divide-blue-line">
+              {myChallenges.map((c: Challenge) => (
+                <li key={c.id}>
+                  <RowLink href={`/challenges/${c.id}`}>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[17px] font-extrabold">{c.title}</span>
+                      <span className="block text-[14px] text-muted-blue">
+                        {songById(songs, c.songId)?.title}, {formatDate(c.deadline)} 마감
+                      </span>
+                    </span>
+                    <StatusPill status={c.status} />
+                  </RowLink>
+                </li>
+              ))}
+            </ul>
+          )}
+        </BluePanel>
+      )}
       {tab === "queue" && (
         <BluePanel title="예약한 곡" count={queue.length} id="my-queue">
-          <p className="mb-2 text-[14px] text-muted-blue">나중에 부를 곡 목록이에요. 일정 예약이나 결제가 아니에요.</p>
+          <p className="mb-2 text-[14px] text-muted-blue">나중에 부를 곡 목록이에요. 일정 예약이나 결제가 아니에요. 계정에 저장돼요.</p>
           {queue.length === 0 ? (
             <EmptyState action={<Link href="/" className="chip">선곡하러 가기</Link>}>예약한 곡이 없어요.</EmptyState>
           ) : (
@@ -187,16 +362,27 @@ export function MyView() {
       {tab === "proof" && (
         <Paper aria-labelledby="my-proof">
           <PaperTitle id="my-proof">증명 이력</PaperTitle>
+          <p className="field-hint">모든 등록곡에는 서버가 기록한 해시와 등록시각(기본 기록)이 있어요. TEST 증명서는 결제·외부 타임스탬프 연동 전 시험용이에요.</p>
           <ul className="divide-y divide-silver-lo">
-            {myProofs.map((p) => (
-              <li key={p.id} className="py-3 text-[14px]">
+            {d.proofs.map((p) => (
+              <li key={p.id} className="py-3 text-[14px]" data-testid={`proof-${p.id}`}>
                 <p className="text-[16px] font-bold">
-                  {songById(songs, p.songId)?.title}{" "}
-                  {p.kind === "test-certificate" ? <span className="tag-demo ml-1">TEST 증명서</span> : <span className="ml-1 text-muted-silver">기본 기록</span>}
+                  {songById(songs, p.songId)?.title} <span className="tag-demo ml-1">TEST 증명서</span>
                 </p>
                 <p className="break-all font-mono text-[12px]">{p.sha256}</p>
                 <p className="text-muted-silver">
                   {formatUtc(p.registeredAt)}, {p.note}
+                </p>
+              </li>
+            ))}
+            {mySongs.map((s) => (
+              <li key={s.id} className="py-3 text-[14px]">
+                <p className="text-[16px] font-bold">
+                  {s.title} <span className="ml-1 text-muted-silver">기본 기록</span>
+                </p>
+                <p className="break-all font-mono text-[12px]">{s.integrity.sha256}</p>
+                <p className="text-muted-silver">
+                  {formatUtc(s.integrity.registeredAt)} ({CLOCK_LABEL[s.integrity.clock]})
                 </p>
               </li>
             ))}
@@ -207,26 +393,122 @@ export function MyView() {
         </Paper>
       )}
 
-      <div className="mt-6">
-        {confirmReset ? (
-          <div className="paper p-4">
-            <p className="font-semibold">이 브라우저에서 시연 중 만든 등록·커버·예약을 모두 지울까요?</p>
-            <div className="mt-3 flex gap-2">
-              <button type="button" className="btn-cta" onClick={() => { resetDemo(); setConfirmReset(false); }}>
-                지우기
-              </button>
-              <button type="button" className="btn-key" onClick={() => setConfirmReset(false)}>
-                취소
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button type="button" className="min-h-[44px] font-semibold text-muted-silver underline underline-offset-4" onClick={() => setConfirmReset(true)}>
-            시연 데이터 초기화
-          </button>
-        )}
+      <div className="mt-6 max-w-[320px]">
+        <LogoutButton />
       </div>
     </PageScreen>
+  );
+}
+
+const COVER_STATUS_LABEL: Record<Cover["status"], string> = { valid: "공개", reported: "신고 검토 중", removed: "게시중단" };
+
+function ProfileEdit({ me }: { me: Me }) {
+  const uid = useId();
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ name: me.name, bio: me.bio });
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (!open) {
+    return (
+      <div className="-mt-1 mb-3 flex flex-wrap gap-x-4">
+        <Link href={`/profile/${me.handle}`} className="min-h-[44px] py-2.5 text-[15px] font-semibold text-blue underline underline-offset-4">
+          내 공개 프로필
+        </Link>
+        <button type="button" className="min-h-[44px] text-[15px] font-semibold text-blue underline underline-offset-4" onClick={() => setOpen(true)} data-testid="profile-edit-open">
+          프로필 수정
+        </button>
+      </div>
+    );
+  }
+  return (
+    <Paper
+      as="form"
+      noValidate
+      onSubmit={async (e: React.FormEvent) => {
+        e.preventDefault();
+        setBusy(true);
+        try {
+          const u = await apiFetch<User>("/api/me/profile", { method: "PATCH", json: { name: f.name, bio: f.bio } });
+          useStore.setState((s) => ({ me: s.me ? { ...s.me, name: u.name, bio: u.bio } : s.me, users: { ...s.users, [u.id]: u } }));
+          setOpen(false);
+          setErr("");
+        } catch (e2) {
+          setErr(msgOf(e2));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <label htmlFor={`${uid}-name`} className="field-label">
+        이름
+      </label>
+      <input id={`${uid}-name`} className="input" maxLength={20} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+      <label htmlFor={`${uid}-bio`} className="field-label mt-3">
+        소개
+      </label>
+      <textarea id={`${uid}-bio`} className="input" maxLength={200} value={f.bio} onChange={(e) => setF({ ...f, bio: e.target.value })} />
+      {err && (
+        <p className="field-error" role="alert">
+          {err}
+        </p>
+      )}
+      <div className="mt-3 flex gap-2">
+        <button type="submit" className="btn-cta" disabled={busy}>
+          저장
+        </button>
+        <button type="button" className="btn-key" onClick={() => setOpen(false)}>
+          취소
+        </button>
+      </div>
+    </Paper>
+  );
+}
+
+/** 게시중단에 대한 당사자 소명 */
+function AppealBox({ report, label, onDone }: { report: Report; label: string; onDone: () => void }) {
+  const uid = useId();
+  const [text, setText] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (report.status === "appealed") {
+    return (
+      <p className="text-[15px]" data-testid="appeal-sent">
+        {label}: 소명을 보냈어요. 운영자가 다시 검토하고 있어요.
+      </p>
+    );
+  }
+  if (report.status !== "taken-down") return null;
+  return (
+    <form
+      className="mt-2 border-t border-silver-lo pt-3"
+      noValidate
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        try {
+          await apiFetch(`/api/reports/${report.id}/appeal`, { json: { text } });
+          setErr("");
+          onDone();
+        } catch (e2) {
+          setErr(msgOf(e2));
+        } finally {
+          setBusy(false);
+        }
+      }}
+      data-testid="appeal-form"
+    >
+      <label htmlFor={`${uid}-appeal`} className="field-label">
+        {label} 소명하기
+      </label>
+      <textarea id={`${uid}-appeal`} className="input" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} aria-describedby={`${uid}-appeal-err`} data-testid="appeal-text" />
+      <p className="field-hint">게시중단에 이의가 있으면 근거를 적어 주세요. 운영자가 다시 검토해 결과를 알려 드려요.</p>
+      <p id={`${uid}-appeal-err`} className="field-error" role="alert">
+        {err}
+      </p>
+      <button type="submit" className="btn-cta mt-2" disabled={busy} data-testid="appeal-submit">
+        소명 제출
+      </button>
+    </form>
   );
 }
 
@@ -242,42 +524,37 @@ const ORIGIN_LABEL: Record<Song["rights"]["origin"], string> = { ai: "AI 음악"
 export function MySongView({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const hydrated = useStore((s) => s.hydrated);
-  const loggedIn = useStore((s) => s.loggedIn);
-  const setLoggedIn = useStore((s) => s.setLoggedIn);
-  const songs = useStore((s) => s.songs);
-  const reports = useStore((s) => s.reports);
-  const resubmit = useStore((s) => s.resubmitRights);
-  const me = userById(DEMO_ME_ID)!;
+  const me = useStore((s) => s.me);
+  const merge = useStore((s) => s.merge);
   const uid = useId();
   const [form, setForm] = useState<null | { aiTool: string; aiPlan: string; licenseNote: string; reason: string }>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  // 서버가 소유자인지 확인한다. 남의 곡이면 404/403 → '없음'으로 보여 준다
+  const remote = useRemote<Required<Bundle> & { reports: Report[] }>(me ? `/api/me/songs/${id}` : null, { merge: (d) => d });
 
-  if (!hydrated) return <p className="p-6 text-center">불러오는 중…</p>;
-  if (!loggedIn) {
+  if (!hydrated) return <LoadingScreen />;
+  if (!me) {
     return (
       <PageScreen title="내 곡 관리" meta="내가 등록한 곡의 공개 상태와 권리 확인 결과를 볼 수 있어요.">
-        <DemoNote>Phase 1 시연에서는 실제 인증을 하지 않아요. 곡 등록도 시연 계정({me.name}) 이름으로 저장돼요.</DemoNote>
-        <Paper>
-          <button type="button" className="btn-cta w-full" onClick={() => setLoggedIn(true)} data-testid="demo-login-inline">
-            시연 계정({me.name})으로 계속하기
-          </button>
-        </Paper>
+        <LoginRequired next={`/my/songs/${id}`}>내 곡을 관리하려면 로그인하세요.</LoginRequired>
       </PageScreen>
     );
   }
-  const song = songs.find((s) => s.id === id);
-  // 다른 사람의 곡은 비공개 정보가 보이지 않도록 '없음'으로 처리한다(Phase 2에서는 서버가 소유자를 확인)
-  if (!song || song.creatorId !== DEMO_ME_ID) return <NotFoundScreen>내가 등록한 곡이 아니거나 없는 곡이에요.</NotFoundScreen>;
+  if (remote.status === "loading") return <LoadingScreen />;
+  const song = remote.status === "ok" ? remote.data?.songs.find((s) => s.id === id) : undefined;
+  if (!song || song.creatorId !== me.id) return <NotFoundScreen>내가 등록한 곡이 아니거나 없는 곡이에요.</NotFoundScreen>;
 
   const hidden = hiddenReason(song);
   const lastReject = [...song.rightsLog].reverse().find((l) => l.to === "rejected");
-  const takedown = reports.filter((r) => r.target.type === "song" && r.target.id === song.id && r.status === "taken-down").at(-1);
+  const reports = remote.data?.reports ?? [];
+  const takedown = reports.filter((r) => r.status === "taken-down" || r.status === "appealed").at(0);
   const canResubmit = song.rightsStatus === "rejected" || song.rightsStatus === "pending";
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form) return;
+    if (!form || busy) return;
     const er: Record<string, string> = {};
     if (song.rights.origin === "ai" && !form.aiTool.trim()) er.aiTool = "사용한 AI 도구 이름을 입력하세요.";
     if (song.rights.origin === "ai" && !form.aiPlan.trim()) er.aiPlan = "생성 당시 플랜을 입력하세요.";
@@ -286,19 +563,27 @@ export function MySongView({ params }: { params: Promise<{ id: string }> }) {
     setErrors(er);
     const first = Object.keys(er)[0];
     if (first) return document.getElementById(`${uid}-${first}`)?.focus();
-    resubmit(
-      song.id,
-      {
-        ...song.rights,
-        aiTool: song.rights.origin === "ai" ? form.aiTool.trim().slice(0, 100) : undefined,
-        aiPlan: song.rights.origin === "ai" ? form.aiPlan.trim().slice(0, 200) : undefined,
-        licenseNote: form.licenseNote.trim().slice(0, 1000),
-      },
-      `보완 제출: ${form.reason.trim().slice(0, 300)}`,
-      `${me.name}(시연)`,
-    );
-    setForm(null);
-    setMsg("보완 내용을 제출했어요. 운영자가 다시 확인할 때까지 비공개예요.");
+    setBusy(true);
+    try {
+      const updated = await apiFetch<Song>(`/api/songs/${song.id}/rights`, {
+        json: {
+          origin: song.rights.origin,
+          aiTool: form.aiTool.trim(),
+          aiPlan: form.aiPlan.trim(),
+          licenseNote: form.licenseNote.trim(),
+          reason: `보완 제출: ${form.reason.trim().slice(0, 290)}`,
+        },
+      });
+      merge({ songs: [updated] });
+      remote.reload();
+      setForm(null);
+      setMsg("보완 내용을 제출했어요. 운영자가 다시 확인할 때까지 비공개예요.");
+    } catch (err) {
+      const fe = err instanceof ApiClientError ? err.fields : {};
+      setErrors(Object.keys(fe).length ? fe : { reason: msgOf(err) });
+    } finally {
+      setBusy(false);
+    }
   };
 
   const field = (k: "aiTool" | "aiPlan" | "licenseNote" | "reason", label: string, multiline = false) => (
@@ -309,7 +594,7 @@ export function MySongView({ params }: { params: Promise<{ id: string }> }) {
       {multiline ? (
         <textarea id={`${uid}-${k}`} className="input" maxLength={1000} value={form![k]} onChange={(e) => setForm({ ...form!, [k]: e.target.value })} aria-invalid={!!errors[k]} aria-describedby={`${uid}-${k}-err`} data-testid={`fix-${k}`} />
       ) : (
-        <input id={`${uid}-${k}`} className="input" maxLength={200} value={form![k]} onChange={(e) => setForm({ ...form!, [k]: e.target.value })} aria-invalid={!!errors[k]} aria-describedby={`${uid}-${k}-err`} data-testid={`fix-${k}`} />
+        <input id={`${uid}-${k}`} className="input" maxLength={k === "aiTool" ? 60 : 80} value={form![k]} onChange={(e) => setForm({ ...form!, [k]: e.target.value })} aria-invalid={!!errors[k]} aria-describedby={`${uid}-${k}-err`} data-testid={`fix-${k}`} />
       )}
       <p id={`${uid}-${k}-err`} className="field-error" role="alert">
         {errors[k]}
@@ -331,7 +616,6 @@ export function MySongView({ params }: { params: Promise<{ id: string }> }) {
       }
       wide
     >
-      <DemoNote>내 곡 관리 화면이에요. 비공개 곡은 나만 볼 수 있어요(시연: 이 브라우저에서만). 처리 기록은 서버 감사 로그가 아니라 이 브라우저의 시연 기록이에요.</DemoNote>
       {msg && (
         <p role="status" className="mb-3 rounded-md border-[1.5px] border-ink bg-white px-3 py-2 font-semibold text-ok" data-testid="my-song-msg">
           {msg}
@@ -342,9 +626,12 @@ export function MySongView({ params }: { params: Promise<{ id: string }> }) {
           <Paper aria-labelledby="ms-state">
             <PaperTitle id="ms-state">지금 상태</PaperTitle>
             {hidden === "taken-down" && (
-              <p className="text-[16px]" data-testid="my-song-reason">
-                신고({takedown?.reason ?? "사유 미기록"}) 처리 결과 게시중단됐어요. 이의가 있으면 Phase 2의 소명 절차로 다시 검토받을 수 있어요.
-              </p>
+              <>
+                <p className="text-[16px]" data-testid="my-song-reason">
+                  {takedown ? `신고(${takedown.reason}) 처리 결과 게시중단됐어요.` : "운영 정책에 따라 게시중단됐어요."} 이의가 있으면 소명해 다시 검토받을 수 있어요.
+                </p>
+                {takedown && <AppealBox report={takedown} label="이 곡" onDone={remote.reload} />}
+              </>
             )}
             {hidden === "rights-rejected" && (
               <p className="text-[16px]" data-testid="my-song-reason">
@@ -360,7 +647,14 @@ export function MySongView({ params }: { params: Promise<{ id: string }> }) {
                 </Link>
               </p>
             )}
+            {song.duplicateWarning && (
+              <p className="mt-2 text-[14px] text-muted-silver" data-testid="my-song-dup">
+                같은 파일이 먼저 등록돼 있어 운영자 검토 대상이에요. 권리 판정은 아니에요.
+              </p>
+            )}
           </Paper>
+
+          <SongSettings song={song} />
 
           <Paper aria-labelledby="ms-rights">
             <PaperTitle id="ms-rights">등록한 권리 정보</PaperTitle>
@@ -388,7 +682,7 @@ export function MySongView({ params }: { params: Promise<{ id: string }> }) {
                   {field("licenseNote", "권리 진술", true)}
                   {field("reason", "보완한 내용", true)}
                   <div className="flex gap-2">
-                    <button type="submit" className="btn-cta" data-testid="fix-submit">
+                    <button type="submit" className="btn-cta" disabled={busy} data-testid="fix-submit">
                       보완 제출
                     </button>
                     <button type="button" className="btn-key" onClick={() => { setForm(null); setErrors({}); }}>
@@ -436,10 +730,10 @@ export function MySongView({ params }: { params: Promise<{ id: string }> }) {
               <dd className="mb-2 break-all font-mono text-[13px]">{song.integrity.sha256}</dd>
               <dt className="font-bold">등록시각</dt>
               <dd>
-                {formatUtc(song.integrity.registeredAt)} ({song.integrity.clock === "browser" ? "이 브라우저 시각" : "시연 데이터 고정값"})
+                {formatUtc(song.integrity.registeredAt)} ({CLOCK_LABEL[song.integrity.clock]})
               </dd>
             </dl>
-            <p className="field-hint">파일은 서버에 올리지 않았어요. 법적 저작권 등록이나 소유권 보증이 아니에요.</p>
+            <p className="field-hint">서버가 파일을 받은 시점의 기록이에요. 법적 저작권 등록이나 소유권 보증이 아니에요.</p>
           </Paper>
         </div>
       </div>
@@ -450,13 +744,89 @@ export function MySongView({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
+/** 커버 모집 여부와 MR 등록(소유자) */
+function SongSettings({ song }: { song: Song }) {
+  const merge = useStore((s) => s.merge);
+  const uid = useId();
+  const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  if (song.moderationStatus === "taken-down") return null;
+  const run = async (fn: () => Promise<Song>, ok: string) => {
+    setBusy(true);
+    try {
+      merge({ songs: [await fn()] });
+      setMsg({ kind: "ok", text: ok });
+    } catch (e) {
+      setMsg({ kind: "err", text: msgOf(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Paper aria-labelledby={`${uid}-settings`}>
+      <PaperTitle id={`${uid}-settings`}>커버 모집과 MR</PaperTitle>
+      <label className="flex min-h-[44px] items-center gap-3 text-[15px] font-semibold">
+        <input
+          type="checkbox"
+          className="h-6 w-6 accent-[var(--c-red)]"
+          checked={song.coverPolicy === "open"}
+          disabled={busy}
+          onChange={(e) =>
+            run(
+              () => apiFetch<Song>(`/api/songs/${song.id}`, { method: "PATCH", json: { coverPolicy: e.target.checked ? "open" : "closed" } }),
+              e.target.checked ? "커버 모집을 열었어요." : "커버 모집을 마감했어요.",
+            )
+          }
+          data-testid="cover-policy"
+        />
+        SNS 커버를 받을게요
+      </label>
+      <label htmlFor={`${uid}-mr`} className="field-label mt-3">
+        {song.mrUrl ? "MR 교체" : "MR 등록"} (선택)
+      </label>
+      <input
+        id={`${uid}-mr`}
+        ref={fileRef}
+        type="file"
+        accept=".mp3,.wav,.m4a,.flac,.ogg"
+        className="input py-2.5"
+        disabled={busy}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          const fd = new FormData();
+          fd.set("mr", file);
+          void run(() => apiFetch<Song>(`/api/songs/${song.id}/mr`, { form: fd }), "MR을 등록했어요.").finally(() => {
+            if (fileRef.current) fileRef.current.value = "";
+          });
+        }}
+        data-testid="mr-file"
+      />
+      <p className="field-hint">MP3, WAV, M4A, FLAC, OGG. 30MB 이하. 서버가 실제 음원인지 검사해요.</p>
+      {msg && (
+        <p role={msg.kind === "err" ? "alert" : "status"} className={msg.kind === "err" ? "field-error" : "field-hint font-semibold text-ok"} data-testid="song-settings-msg">
+          {msg.text}
+        </p>
+      )}
+    </Paper>
+  );
+}
+
 /* ---------- 프로필 ---------- */
+interface ProfileData {
+  user: User;
+  songs: Song[];
+  covers: Cover[];
+  users: User[];
+}
+
 export function ProfileView({ params }: { params: Promise<{ handle: string }> }) {
   const { handle } = use(params);
-  const songs = useStore((s) => s.songs);
-  const covers = useStore((s) => s.covers);
-  const user = users.find((u) => u.handle === handle);
-  if (!user) return <NotFoundScreen>없는 프로필이에요.</NotFoundScreen>;
+  const remote = useRemote<ProfileData>(`/api/users/${encodeURIComponent(handle)}`, { merge: (d) => ({ songs: d.songs, covers: d.covers, users: d.users }) });
+  if (remote.status === "loading") return <LoadingScreen />;
+  if (remote.status !== "ok" || !remote.data) return <NotFoundScreen>없는 프로필이에요.</NotFoundScreen>;
+  const { user, songs, covers } = remote.data;
   const theirSongs = songs.filter((s) => s.creatorId === user.id && isPublic(s));
   const theirCovers = covers.filter((c) => c.singerId === user.id && c.status === "valid");
   return (
@@ -506,33 +876,49 @@ export function ProfileView({ params }: { params: Promise<{ handle: string }> })
 
 /* ---------- 알림 ---------- */
 export function NotificationsView() {
-  const readIds = useStore((s) => s.readNoticeIds);
+  const me = useStore((s) => s.me);
   const hydrated = useStore((s) => s.hydrated);
+  const notices = useStore((s) => s.notices);
   const markRead = useStore((s) => s.markNoticesRead);
-  const [snapshot] = useState(() => new Set(readIds));
+  // 들어온 순간 읽지 않았던 알림은 이번 화면에서 '새 알림'으로 표시한다
+  const [snapshot, setSnapshot] = useState<Set<string> | null>(null);
+  if (me && snapshot === null) setSnapshot(new Set(notices.filter((n) => !n.read).map((n) => n.id)));
   useEffect(() => {
-    if (hydrated) markRead(notices.map((n) => n.id));
-  }, [hydrated, markRead]);
+    if (snapshot?.size) void markRead([...snapshot]).catch(() => undefined);
+  }, [snapshot, markRead]);
+
+  if (!hydrated) return <LoadingScreen />;
+  if (!me) {
+    return (
+      <PageScreen title="알림">
+        <LoginRequired next="/notifications">알림을 보려면 로그인하세요.</LoginRequired>
+      </PageScreen>
+    );
+  }
   return (
     <PageScreen title="알림">
-      <DemoNote>시연용 고정 알림이에요. 커버 등록·챌린지 변경 같은 새 활동이 생겨도 알림을 만들거나 보내지 않아요.</DemoNote>
       <BluePanel title="최근 알림" count={notices.length} id="nt">
-        <ul className="divide-y divide-blue-line">
-          {notices.map((n) => (
-            <li key={n.id}>
-              <RowLink href={n.href}>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[16px] font-semibold">
-                    {!snapshot.has(n.id) && <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-yellow align-middle" aria-label="새 알림" />}
-                    {n.text}
+        {notices.length === 0 ? (
+          <EmptyState>아직 알림이 없어요. 내 곡에 커버가 등록되거나 처리 결과가 나오면 여기에 알려 드려요.</EmptyState>
+        ) : (
+          <ul className="divide-y divide-blue-line">
+            {notices.map((n) => (
+              <li key={n.id}>
+                <RowLink href={n.href}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[16px] font-semibold">
+                      {snapshot?.has(n.id) && <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-yellow align-middle" aria-label="새 알림" />}
+                      {n.text}
+                    </span>
+                    <span className="block text-[13px] text-muted-blue">{formatDate(n.createdAt)}</span>
                   </span>
-                  <span className="block text-[13px] text-muted-blue">{formatDate(n.createdAt)}</span>
-                </span>
-              </RowLink>
-            </li>
-          ))}
-        </ul>
+                </RowLink>
+              </li>
+            ))}
+          </ul>
+        )}
       </BluePanel>
     </PageScreen>
   );
 }
+

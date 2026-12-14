@@ -18,8 +18,8 @@ const galmuri = localFont({
 });
 
 export const metadata: Metadata = {
-  title: { default: "SINGIT 싱잇 (시연)", template: "%s | SINGIT (시연)" },
-  description: "창작자의 곡을 찾아 내 목소리로 커버하는 노래 선곡기. Phase 1 시연 프로토타입.",
+  title: { default: "SINGIT 싱잇", template: "%s | SINGIT" },
+  description: "창작자의 곡을 찾아 내 목소리로 커버하는 노래 선곡기.",
   robots: { index: false, follow: false },
 };
 

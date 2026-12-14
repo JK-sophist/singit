@@ -90,7 +90,7 @@ export function MiniPlayer() {
             선택곡 듣기: {selected.title}
           </button>
         ) : (
-          isPlaying && <p className="truncate text-[12px] leading-tight text-muted-ink">시연용 테스트 톤이 재생돼요</p>
+          isPlaying && trackSong?.integrity.clock === "demo-fixture" && <p className="truncate text-[12px] leading-tight text-muted-ink">시연용 테스트 톤이 재생돼요</p>
         )}
         <p className="sr-only" role="status" aria-live="polite" data-testid="player-live">
           {isError ? player.errorDetail : ""}

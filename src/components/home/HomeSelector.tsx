@@ -11,7 +11,7 @@ import {
   type FilterKey,
 } from "@/lib/domain";
 import { GENRES, type Song } from "@/lib/types";
-import { songById, useStore, userById } from "@/lib/store";
+import { songById, useStore, useUser } from "@/lib/store";
 import { EqIcon } from "../EqIcon";
 
 const FILTERS: { key: FilterKey; label: string }[] = [
@@ -26,17 +26,25 @@ export function HomeSelector() {
   const covers = useStore((s) => s.covers);
   const selectedId = useStore((s) => s.selectedSongId);
   const filter = useStore((s) => s.filter);
-  const selected = songById(songs, selectedId) ?? songs[0];
+  const hydrated = useStore((s) => s.hydrated);
+  const loadError = useStore((s) => s.loadError);
+  const selected = songById(songs, selectedId);
 
   return (
-    <div className="home" data-testid="home">
+    <div className="home" data-testid="home" aria-busy={!hydrated}>
       <section className="machine-screen home-a" aria-label="선택한 곡">
-        <SelectedPanel song={selected} voices={voiceCount(selected.id, covers)} />
+        {selected ? <SelectedPanel song={selected} voices={voiceCount(selected.id, covers)} /> : <SelectedPanelEmpty loading={!hydrated} />}
       </section>
       <section className="machine-screen home-b" aria-label="선곡 목록">
         <div className="panel-blue flex min-h-0 flex-1 flex-col bg-blue">
           <FilterChips value={filter} />
-          <SongList songs={filterSongs(songs, covers, filter)} heading={filterHeading(filter)} />
+          {hydrated ? (
+            <SongList songs={filterSongs(songs, covers, filter)} heading={filterHeading(filter)} error={loadError} />
+          ) : (
+            <p className="px-3 py-10 text-center text-[16px] text-white" role="status">
+              곡 목록을 불러오는 중…
+            </p>
+          )}
         </div>
       </section>
       <Controls song={selected} />
@@ -44,8 +52,21 @@ export function HomeSelector() {
   );
 }
 
+/** 곡을 불러오는 중이거나 공개된 곡이 없을 때 선택곡 자리 */
+function SelectedPanelEmpty({ loading }: { loading: boolean }) {
+  return (
+    <div className="panel-brown relative bg-brown px-4 pb-3.5 pt-3 text-white lg:flex lg:flex-col lg:px-9 lg:pb-8 lg:pt-8" data-testid="selected-panel">
+      <p className="font-retro text-[16px] leading-tight lg:text-[22px]">---번 곡</p>
+      <p className="mt-0.5 text-[26px] font-extrabold leading-tight lg:mt-3 lg:text-[52px]" role="status">
+        {loading ? "불러오는 중…" : "아직 공개된 곡이 없어요"}
+      </p>
+      <p className="mt-1 text-[16px] font-medium leading-snug lg:mt-3 lg:text-[21px]">{loading ? "\u00a0" : "첫 곡을 등록해 보세요."}</p>
+    </div>
+  );
+}
+
 function SelectedPanel({ song, voices }: { song: Song; voices: number }) {
-  const creator = userById(song.creatorId);
+  const creator = useUser(song.creatorId);
   const lyricLines = song.lyrics.split("\n");
   return (
     <div className="panel-brown relative bg-brown px-4 pb-3.5 pt-3 text-white lg:flex lg:flex-col lg:px-9 lg:pb-8 lg:pt-8" aria-live="polite" data-testid="selected-panel">
@@ -103,7 +124,7 @@ function FilterChips({ value }: { value: FilterKey }) {
   );
 }
 
-function SongList({ songs, heading }: { songs: Song[]; heading: string }) {
+function SongList({ songs, heading, error }: { songs: Song[]; heading: string; error: string | null }) {
   const covers = useStore((s) => s.covers);
   const selectedId = useStore((s) => s.selectedSongId);
   const selectSong = useStore((s) => s.selectSong);
@@ -116,7 +137,11 @@ function SongList({ songs, heading }: { songs: Song[]; heading: string }) {
       <h2 className="sticky top-0 z-10 flex items-baseline gap-2 bg-blue pb-1 pt-3 text-[16px] font-extrabold text-yellow lg:text-[18px]">
         {heading} <span className="text-[14px] font-semibold text-muted-blue">{sorted.length}곡</span>
       </h2>
-      {sorted.length === 0 ? (
+      {error ? (
+        <p className="py-10 text-center text-[16px] text-white" role="alert">
+          {error}
+        </p>
+      ) : sorted.length === 0 ? (
         <div className="py-10 text-center text-white">
           <p className="text-[16px]">이 조건에 맞는 곡이 아직 없어요.</p>
           <button type="button" className="chip mt-3" onClick={() => setFilter("all")}>
@@ -167,7 +192,7 @@ function SongList({ songs, heading }: { songs: Song[]; heading: string }) {
   );
 }
 
-function Controls({ song }: { song: Song }) {
+function Controls({ song }: { song: Song | undefined }) {
   const queueLen = useStore((s) => (s.hydrated ? s.queue.length : 0));
   const openNumberPad = useStore((s) => s.openNumberPad);
   const openQueue = useStore((s) => s.openQueue);
@@ -179,9 +204,15 @@ function Controls({ song }: { song: Song }) {
       <button type="button" className="btn-key lg:min-h-[60px] lg:text-[18px]" onClick={() => openQueue(true)} data-testid="open-queue">
         예약 {queueLen}곡
       </button>
-      <Link href={`/songs/${song.id}/sing`} className="btn-cta lg:min-h-[60px] lg:text-[20px]" data-testid="sing-cta">
-        이 곡 부르기
-      </Link>
+      {song ? (
+        <Link href={`/songs/${song.id}/sing`} className="btn-cta lg:min-h-[60px] lg:text-[20px]" data-testid="sing-cta">
+          이 곡 부르기
+        </Link>
+      ) : (
+        <button type="button" className="btn-cta lg:min-h-[60px] lg:text-[20px]" disabled data-testid="sing-cta">
+          이 곡 부르기
+        </button>
+      )}
     </div>
   );
 }

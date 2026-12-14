@@ -1,9 +1,9 @@
 import { Suspense } from "react";
-import { users } from "@/lib/demo/fixtures";
 import { ProfileView } from "@/components/pages/AccountViews";
 
+// Cache Components는 최소 하나의 경로를 미리 만들어야 한다. 실제 데이터는 화면에서 API로 불러온다.
 export function generateStaticParams() {
-  return users.map((u) => ({ handle: u.handle }));
+  return [{ handle: "_" }];
 }
 
 export default function ProfilePage({ params }: PageProps<"/profile/[handle]">) {

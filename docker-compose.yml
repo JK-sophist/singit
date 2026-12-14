@@ -1,0 +1,29 @@
+# SINGIT 로컬 개발·실증용 PostgreSQL.
+# - 이 프로젝트 전용 컨테이너(singit-postgres)와 볼륨(singit_pgdata)만 만든다. 다른 프로젝트 DB와 포트·이름이 겹치지 않는다.
+# - 127.0.0.1에만 바인딩한다(외부 노출 없음).
+# - 비밀번호는 .env의 SINGIT_DB_PASSWORD(커밋 금지). scripts/setup.sh가 처음 한 번 무작위로 만든다.
+# 사용: bash scripts/db.sh up | down | status
+name: singit
+
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: singit-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: singit
+      POSTGRES_PASSWORD: ${SINGIT_DB_PASSWORD:?SINGIT_DB_PASSWORD is required. Run scripts/setup.sh}
+      POSTGRES_DB: singit
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${SINGIT_DB_PORT:-55432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U singit -d singit"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:

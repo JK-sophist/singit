@@ -3,19 +3,24 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { use, useId, useLayoutEffect, useState } from "react";
-import { DEMO_ME_ID } from "@/lib/demo/fixtures";
 import { checkChallengeEntry, formatKstDateTime, hiddenReason, HIDDEN_REASON_LABEL, isAcceptingEntries, SNS_ALLOWED_LABEL, validateSnsUrl, voiceCount } from "@/lib/domain";
+import { ApiClientError, apiFetch } from "@/lib/api";
 import { useNow } from "@/lib/useNow";
-import { songById, useStore, userById } from "@/lib/store";
+import { useRemote } from "@/lib/useRemote";
+import { songById, useStore, useUser, type Bundle } from "@/lib/store";
+import type { Cover } from "@/lib/types";
 import { NotFoundScreen } from "../NotFoundScreen";
-import { DemoNote, PageScreen, Paper, PaperTitle } from "../ui";
+import { LoadingScreen, LoginRequired, PageScreen, Paper, PaperTitle } from "../ui";
 
 export function SingView({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const songs = useStore((s) => s.songs);
   const covers = useStore((s) => s.covers);
   const challenges = useStore((s) => s.challenges);
-  const addCover = useStore((s) => s.addCover);
+  const merge = useStore((s) => s.merge);
+  const me = useStore((s) => s.me);
+  const remote = useRemote<Bundle>(`/api/songs/${id}`, { merge: (d) => d });
+  const [busy, setBusy] = useState(false);
   const search = useSearchParams();
   // 챌린지 화면에서 들어오면 ?challenge=ID. 새로고침·직접 진입에서도 같은 맥락을 유지한다.
   const requested = search.get("challenge") ?? "";
@@ -35,9 +40,12 @@ export function SingView({ params }: { params: Promise<{ id: string }> }) {
 
   const song = songById(songs, id);
   const hidden = song ? hiddenReason(song) : null;
-  if (!song || hidden) return <NotFoundScreen>{hidden ? HIDDEN_REASON_LABEL[hidden] : undefined}</NotFoundScreen>;
+  const creator = useUser(song?.creatorId);
+  if (!song && remote.status === "loading") return <LoadingScreen />;
+  if (!song || hidden || song.unavailable || remote.status === "not-found") {
+    return <NotFoundScreen>{hidden ? HIDDEN_REASON_LABEL[hidden] : "없는 곡이거나 공개되지 않은 곡이에요."}</NotFoundScreen>;
+  }
 
-  const creator = userById(song.creatorId);
   const credit = `원곡: ${song.title} (${creator?.name} 작곡) | SINGIT ${song.number}번 곡`;
   const openChallenges = challenges.filter((c) => c.songId === song.id && isAcceptingEntries(c, now));
   const voices = voiceCount(song.id, covers);
@@ -79,7 +87,7 @@ export function SingView({ params }: { params: Promise<{ id: string }> }) {
           ) : (
             <p className="mb-2 text-[16px]">챌린지 없이 곡 커버로 등록했어요.</p>
           )}
-          <p className="text-[15px] text-muted-silver">시연이라 창작자에게 실제 알림을 보내지 않아요. 등록 내용은 이 브라우저에만 저장돼요.</p>
+          <p className="text-[15px] text-muted-silver">창작자에게 알림이 가요. 영상은 내 SNS에 그대로 있고, SINGIT은 링크만 보여 줘요.</p>
           <div className="mt-4 flex flex-wrap gap-2">
             <Link href={`/songs/${song.id}`} className="btn-cta" data-testid="go-song">
               곡 정보에서 확인
@@ -93,8 +101,9 @@ export function SingView({ params }: { params: Promise<{ id: string }> }) {
     );
   }
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     const check = validateSnsUrl(url);
     const next: typeof errors = {};
     if (!check.ok) next.url = check.error;
@@ -116,20 +125,29 @@ export function SingView({ params }: { params: Promise<{ id: string }> }) {
       return;
     }
     const first = voices === 0;
-    addCover({
-      id: `c-${Date.now()}`,
-      songId: song.id,
-      singerId: DEMO_ME_ID,
-      url: check.normalized,
-      platform: check.platform,
-      status: "valid",
-      note: note.trim().slice(0, 200),
-      createdAt: new Date().toISOString(),
-      challengeId: joined?.id,
-      source: "user",
-    });
-    setDone({ first, challengeTitle: joined?.title ?? null });
-    window.scrollTo({ top: 0 });
+    setBusy(true);
+    try {
+      // 서버가 주소 형식·중복·챌린지 상태(서버 시각)를 다시 검사한다
+      const cover = await apiFetch<Cover>("/api/covers", {
+        json: { songId: song.id, url: check.normalized, note: note.trim().slice(0, 200), challengeId: joined?.id ?? null },
+      });
+      merge({ covers: [cover] });
+      setDone({ first, challengeTitle: joined?.title ?? null });
+      window.scrollTo({ top: 0 });
+    } catch (err) {
+      const f = err instanceof ApiClientError ? err.fields : {};
+      const msg = err instanceof ApiClientError ? err.message : "잠시 후 다시 시도해 주세요.";
+      if (f.challengeId) {
+        setErrors({ challenge: `${f.challengeId} 다른 챌린지를 고르거나 '챌린지 없이 등록'을 고르세요.` });
+        remote.reload();
+        document.getElementById(`${uid}-ch`)?.focus();
+      } else {
+        setErrors({ url: f.url ?? msg });
+        document.getElementById(`${uid}-url`)?.focus();
+      }
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -186,7 +204,7 @@ export function SingView({ params }: { params: Promise<{ id: string }> }) {
 
         <Paper as="form" onSubmit={submit} noValidate aria-labelledby="form-heading">
           <PaperTitle id="form-heading">영상 주소 등록</PaperTitle>
-          <DemoNote>시연 화면이에요. 등록한 주소는 이 브라우저에만 저장되고, 서버가 그 주소로 접속하지 않아요.</DemoNote>
+          {!me && <LoginRequired next={`/songs/${song.id}/sing${requested ? `?challenge=${encodeURIComponent(requested)}` : ""}`}>커버를 등록하려면 로그인하세요.</LoginRequired>}
           <label htmlFor={`${uid}-url`} className="field-label">
             SNS 영상 주소
           </label>
@@ -268,8 +286,8 @@ export function SingView({ params }: { params: Promise<{ id: string }> }) {
             {errors.agree}
           </p>
 
-          <button type="submit" className="btn-cta mt-4 w-full" data-testid="submit-cover">
-            커버 등록
+          <button type="submit" className="btn-cta mt-4 w-full" disabled={busy || !me} data-testid="submit-cover">
+            {busy ? "등록하는 중…" : "커버 등록"}
           </button>
         </Paper>
       </div>

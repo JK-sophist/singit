@@ -3,10 +3,26 @@
 import { useEffect } from "react";
 import { useStore } from "@/lib/store";
 
-/** localStorage 복원 + 모바일 키보드 열림 감지(하단 도크 숨김) */
+/** 화면 선호 복원 → 로그인 정보·카탈로그 불러오기(+주기적 갱신) + 모바일 키보드 열림 감지(하단 도크 숨김) */
 export function ClientBoot() {
   useEffect(() => {
-    void useStore.persist.rehydrate();
+    void Promise.resolve(useStore.persist.rehydrate()).then(() => useStore.getState().boot());
+  }, []);
+
+  // 화면으로 돌아오거나 1분마다 곡 목록을 다시 받는다(그 사이 게시중단된 곡은 재생을 멈추고 목록에서 뺀다)
+  useEffect(() => {
+    const refresh = () => {
+      const s = useStore.getState();
+      if (s.hydrated && document.visibilityState === "visible") void s.refreshCatalog().catch(() => undefined);
+    };
+    const timer = window.setInterval(refresh, 60_000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+    };
   }, []);
 
   useEffect(() => {
