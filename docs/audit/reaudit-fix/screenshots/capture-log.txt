@@ -1,0 +1,35 @@
+대상 http://127.0.0.1:3001 · 기준 시각 2026-12-14T03:00:00.000Z · 2026-12-14T13:30:46.082Z 실행
+A01-challenge-context-kept: ok
+A01: 참여 링크 이동 URL = /songs/s1005/sing?challenge=ch1, 선택값 = ch1
+A01: 저장 커버 challengeId = ch1, source = user
+A01-challenge-joined: ok
+A01-wrong-challenge-blocked: ok
+A02: 게시중단 후 '네온' 검색 결과 행 수 = 0
+A02-song-takedown-hidden: ok
+A03-empty-deadline-error: ok
+A04-past-deadline-closed: ok
+A05-cover-video-link: ok
+A06-pause-keeps-track: ok
+A07: 탐색 이동 후 문서 전체 audio = [{"global":true,"src":"/demo-audio/tone-1005.mp3","paused":false,"currentTime":0.081,"readyState":4}], 하단 모드 표시 = MR
+A07-mr-global-player: ok
+A08-my-private-song-rejected: ok
+R02: 새로고침 후 ch1 description = 설명만 바꿔요, deadline = 2027-01-31T14:59:59Z
+R02-open-description-only: ok
+A09-draft-edit-fields: ok
+A10-cover-success-notice: ok
+A10-upload-success: ok
+A11: @AuditChannel 저장 커버 수 = 0
+A11-channel-url-rejected: ok
+A12 360: 제목 내용/표시 크기 봄날의 정류장 228/228w 25/25h | 네온 산책 228/228w 25/25h | 바다로 가는 버스 228/228w 25/25h | 할머니의 손편지 228/228w 25/25h
+A12-explore: ok
+A12 390: 제목 내용/표시 크기 봄날의 정류장 258/258w 25/25h | 네온 산책 258/258w 25/25h | 바다로 가는 버스 258/258w 25/25h | 할머니의 손편지 258/258w 25/25h
+A12-explore: ok
+A12 430: 제목 내용/표시 크기 봄날의 정류장 298/298w 25/25h | 네온 산책 298/298w 25/25h | 바다로 가는 버스 298/298w 25/25h | 할머니의 손편지 298/298w 25/25h
+A12-explore: ok
+A12 768: 제목 내용/표시 크기 봄날의 정류장 491/491w 25/25h | 네온 산책 494/494w 25/25h | 바다로 가는 버스 494/494w 25/25h | 할머니의 손편지 491/491w 25/25h
+A12-explore: ok
+A12 1440: 제목 내용/표시 크기 봄날의 정류장 359/359w 25/25h | 네온 산책 362/362w 25/25h | 바다로 가는 버스 362/362w 25/25h | 할머니의 손편지 359/359w 25/25h
+A12-explore: ok
+A13-rights-history: ok
+A14: 표시 {"text":"음원을 불러오지 못했어요","scrollW":187,"clientW":187,"scrollH":16,"clientH":16} / 스크린리더 안내 "음원을 불러오지 못했어요. 네트워크 연결을 확인하고 '다시 시도'를 눌러 주세요."
+A14-audio-error: ok (브라우저 오류 1: console Failed to load resource: net::ERR_FAILED)

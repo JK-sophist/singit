@@ -1,0 +1,47 @@
+  ✘   3 [mobile-390] › tests/e2e/audit-fixes.spec.ts:85:5 › A01 챌린지 진입 맥락 › 잘못된 챌린지(ch5 → s1002)는 거부하고 조용히 일반 커버로 저장하지 않는다 (7.1s)
+  ✘   8 [mobile-390] › tests/e2e/audit-fixes.spec.ts:70:3 › A01 챌린지 진입 맥락 › 일반 진입은 고르지 않으면 챌린지 없이 저장된다 (7.1s)
+  ✘   4 [mobile-390] › tests/e2e/audit-fixes.spec.ts:85:5 › A01 챌린지 진입 맥락 › 잘못된 챌린지(nope → s1005)는 거부하고 조용히 일반 커버로 저장하지 않는다 (7.3s)
+  ✘  10 [mobile-390] › tests/e2e/audit-fixes.spec.ts:85:5 › A01 챌린지 진입 맥락 › 잘못된 챌린지(ch5 → s1005)는 거부하고 조용히 일반 커버로 저장하지 않는다 (7.2s)
+  ✘   2 [mobile-390] › tests/e2e/audit-fixes.spec.ts:132:3 › A03/A04 마감일 검증과 기한 지난 참여 차단 › 마감일이 지난 초안은 공개할 수 없다(저장 우회 경로 차단) (7.7s)
+  ✘   5 [mobile-390] › tests/e2e/audit-fixes.spec.ts:85:5 › A01 챌린지 진입 맥락 › 잘못된 챌린지(ch4 → s1004)는 거부하고 조용히 일반 커버로 저장하지 않는다 (7.5s)
+  ✘  11 [mobile-390] › tests/e2e/audit-fixes.spec.ts:140:3 › A03/A04 마감일 검증과 기한 지난 참여 차단 › 기한이 지난 open 챌린지는 상태가 open이어도 새 참여를 받지 않는다 (6.5s)
+  ✘  12 [mobile-390] › tests/e2e/audit-fixes.spec.ts:150:3 › A03/A04 마감일 검증과 기한 지난 참여 차단 › 페이지를 연 뒤 마감되면 제출 직전 재검사로 막는다 (6.6s)
+  ✘  14 [mobile-390] › tests/e2e/audit-fixes.spec.ts:229:3 › A05 제출 영상 확인 › 내가 등록한 커버는 키보드로 열 수 있고, fixture는 더미로 표시된다 (7.6s)
+  ✘  13 [mobile-390] › tests/e2e/audit-fixes.spec.ts:171:3 › A02 곡 게시중단 › 신고→게시중단 후 검색·상세·참여·프로필·홈에서 빠지고 새로고침 뒤에도 같다 (8.0s)
+  ✘  16 [mobile-390] › tests/e2e/audit-fixes.spec.ts:248:3 › A05 제출 영상 확인 › 챌린지 참여작 목록에서도 제출 영상을 연다 (8.1s)
+  ✘  15 [mobile-390] › tests/e2e/audit-fixes.spec.ts:196:3 › A02 곡 게시중단 › 재생·선택·예약 중인 곡이 게시중단되면 재생을 멈추고 선택을 옮기며 예약에 안내한다 (9.5s)
+  ✘  17 [mobile-390] › tests/e2e/audit-fixes.spec.ts:258:3 › A06/A07 전역 플레이어: 이어듣기, 원곡/MR 일원화 › 1005 재생 → 1007 선택 → 일시정지 → 이어듣기는 1005를 이어서, 1007은 명시적으로만 (7.8s)
+  ✘  20 [mobile-390] › tests/e2e/audit-fixes.spec.ts:353:3 › A08/A13 비공개곡 관리와 권리 처리 기록 › 곡 등록 → 내 곡 상태 보기(비로그인 시 시연 계정으로 계속) → 운영자 확인 후 공개, 기록 유지 (7.2s)
+  ✘  22 [mobile-390] › tests/e2e/audit-fixes.spec.ts:408:3 › A10 데모 설명의 사실성 › 저장 범위·알림 미발송·테스트 톤·시각 출처를 실제 동작대로 안내한다 (6.1s)
+  ✘   1 [mobile-390] › tests/e2e/audit-fixes.spec.ts:59:3 › A01 챌린지 진입 맥락 › '첫 참여작 올리기'도 챌린지를 전달한다 (30.5s)
+  ✘   6 [mobile-390] › tests/e2e/audit-fixes.spec.ts:40:3 › A01 챌린지 진입 맥락 › '이 챌린지에 참여하기'로 들어와 기본값 그대로 제출하면 ch1 참여작이 된다 (30.4s)
+  ✘   7 [mobile-390] › tests/e2e/audit-fixes.spec.ts:119:3 › A03/A04 마감일 검증과 기한 지난 참여 차단 › 모집 중 단축은 거부, 연장은 허용 (30.4s)
+  ✘   9 [mobile-390] › tests/e2e/audit-fixes.spec.ts:104:3 › A03/A04 마감일 검증과 기한 지난 참여 차단 › 초안 마감일을 비우거나 과거로 저장하면 필드 오류만 나고 예외가 없다 (30.4s)
+  ✘  23 [mobile-390] › tests/e2e/audit-fixes.spec.ts:424:3 › A11 SNS 채널 주소 거부 › 검수 재현값 @AuditChannel은 거부된다 (6.8s)
+  ✘  24 [mobile-390] › tests/e2e/audit-fixes.spec.ts:436:3 › A14 플레이어 오류 안내 › 모바일에서 실패 원인을 잘림 없이 읽고, 복구 후 다시 시도가 성공한다 (11.6s)
+  ✘  18 [mobile-390] › tests/e2e/audit-fixes.spec.ts:286:3 › A06/A07 전역 플레이어: 이어듣기, 원곡/MR 일원화 › MR을 틀고 탐색으로 이동해도 하단에서 같은 MR을 제어, 원곡을 틀면 MR은 멈추고 이중 재생이 없다 (30.3s)
+  ✘  19 [mobile-390] › tests/e2e/audit-fixes.spec.ts:320:3 › A08/A13 비공개곡 관리와 권리 처리 기록 › 운영자 보완 요청(사유 필수) → MY에서 상태·사유 확인 → 보완 제출, 새로고침 후에도 유지 (30.3s)
+  ✘  21 [mobile-390] › tests/e2e/audit-fixes.spec.ts:387:3 › A09 챌린지 초안 수정 › 초안 제목·보상을 바꾸면 새로고침 뒤에도 유지, 모집 중에는 제목·보상 필드가 없다 (30.2s)
+  ✘  25 [mobile-390] › tests/e2e/responsive.spec.ts:35:5 › 360px › 탐색: 기본 곡명이 잘리지 않고 번호·제목·상태가 겹치지 않는다 (A12) (30.3s)
+  ✘  26 [mobile-390] › tests/e2e/responsive.spec.ts:35:5 › 390px › 탐색: 기본 곡명이 잘리지 않고 번호·제목·상태가 겹치지 않는다 (A12) (30.3s)
+  ✘  27 [mobile-390] › tests/e2e/responsive.spec.ts:35:5 › 430px › 탐색: 기본 곡명이 잘리지 않고 번호·제목·상태가 겹치지 않는다 (A12) (30.3s)
+  ✘  28 [mobile-390] › tests/e2e/responsive.spec.ts:35:5 › 768px › 탐색: 기본 곡명이 잘리지 않고 번호·제목·상태가 겹치지 않는다 (A12) (30.3s)
+  ✘  29 [mobile-390] › tests/e2e/responsive.spec.ts:35:5 › 1440px › 탐색: 기본 곡명이 잘리지 않고 번호·제목·상태가 겹치지 않는다 (A12) (30.3s)
+    Error: expect(locator).toHaveValue(expected) failed
+    Error: expect(locator).toContainText(expected) failed
+    Error: expect(locator).toContainText(expected) failed
+    Error: expect(locator).toContainText(expected) failed
+    Error: expect(locator).toContainText(expected) failed
+    Error: expect(locator).toContainText(expected) failed
+    Error: expect(locator).toBeVisible() failed
+    Error: expect(locator).toHaveValue(expected) failed
+    Error: expect(locator).toBeVisible() failed
+    Error: expect(locator).toHaveText(expected) failed
+    Error: expect(locator).toHaveAttribute(expected) failed
+    Error: expect(locator).toHaveAttribute(expected) failed
+    Error: expect(locator).toHaveText(expected) failed
+    Error: expect(locator).toBeVisible() failed
+    Error: expect(locator).toHaveAttribute(expected) failed
+    Error: expect(locator).toBeVisible() failed
+    Error: expect(locator).toHaveText(expected) failed
+  29 failed

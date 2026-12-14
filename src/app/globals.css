@@ -1,0 +1,360 @@
+@import "tailwindcss";
+
+/*
+ * SINGIT 디자인 토큰
+ * 출처: docs/reference/home-reference.webp 영역별 픽셀 중앙값 샘플링 (docs/DESIGN_SYSTEM.md 참고)
+ * 컴포넌트에서는 원시 hex 대신 아래 토큰만 사용한다.
+ */
+:root {
+  /* 원본 샘플 색 */
+  --c-silver: #c7cdd4;       /* 선곡기 외관 */
+  --c-silver-hi: #dde1e6;    /* 외관 상단 하이라이트 */
+  --c-silver-lo: #a3abb5;    /* 외관 그림자/구분선 */
+  --c-ink: #16171b;          /* 프레임, 플레이어, 메뉴 */
+  --c-ink-2: #26282e;        /* 검정 위 올림면 */
+  --c-brown: #7a3b00;        /* 선택곡 정보 */
+  --c-brown-deep: #5a2b00;
+  --c-blue: #0b2e8b;         /* 선곡 목록 */
+  --c-blue-deep: #08236c;
+  --c-blue-line: #5f7fc8;    /* 목록 구분선 */
+  --c-blue-hover: #163c9e;
+  --c-yellow: #f9d64e;       /* 강조 */
+  --c-red: #b3141e;          /* 주 CTA */
+  --c-red-deep: #870e16;
+  --c-white: #ffffff;
+  --c-paper: #f8f8f8;
+
+  /* 보조 텍스트 (대비 검증 완료, DESIGN_SYSTEM.md 표) */
+  --c-cream: #f0dcb4;        /* 갈색 위 보조 6.36:1 */
+  --c-muted-blue: #b8c4e8;   /* 파랑 위 보조 6.81:1 */
+  --c-muted-ink: #a5adb8;    /* 검정 위 보조 7.91:1 */
+  --c-muted-silver: #4a5160; /* 실버 위 보조 4.97:1 */
+  --c-danger-ink: #8c0f17;   /* 흰 바탕 오류 텍스트 */
+  --c-ok: #1f6b3a;           /* 흰 바탕 성공 텍스트 */
+
+  --font-body: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  --font-retro: var(--font-galmuri), "Pretendard Variable", monospace;
+
+  --header-h: 48px;
+  --player-h: 56px;
+  --nav-h: 58px;
+  --dock-h: calc(var(--player-h) + var(--nav-h));
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --radius-frame: 12px;
+  --radius-ctl: 8px;
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --header-h: 64px;
+    --dock-h: 72px;
+  }
+}
+
+@theme inline {
+  --color-silver: var(--c-silver);
+  --color-silver-hi: var(--c-silver-hi);
+  --color-silver-lo: var(--c-silver-lo);
+  --color-ink: var(--c-ink);
+  --color-ink-2: var(--c-ink-2);
+  --color-brown: var(--c-brown);
+  --color-brown-deep: var(--c-brown-deep);
+  --color-blue: var(--c-blue);
+  --color-blue-deep: var(--c-blue-deep);
+  --color-blue-line: var(--c-blue-line);
+  --color-yellow: var(--c-yellow);
+  --color-red: var(--c-red);
+  --color-red-deep: var(--c-red-deep);
+  --color-paper: var(--c-paper);
+  --color-cream: var(--c-cream);
+  --color-muted-blue: var(--c-muted-blue);
+  --color-muted-ink: var(--c-muted-ink);
+  --color-muted-silver: var(--c-muted-silver);
+  --color-danger-ink: var(--c-danger-ink);
+  --color-ok: var(--c-ok);
+  --font-sans: var(--font-body);
+  --font-retro: var(--font-galmuri), "Pretendard Variable", monospace;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-padding-bottom: calc(var(--dock-h) + var(--safe-b) + 16px);
+  scroll-padding-top: calc(var(--header-h) + 8px);
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: linear-gradient(180deg, var(--c-silver-hi) 0, var(--c-silver) 120px) fixed, var(--c-silver);
+  color: var(--c-ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* 키보드 포커스: 어떤 배경에서도 보이도록 노랑+검정 이중 링 */
+:focus-visible {
+  outline: 3px solid var(--c-yellow);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px var(--c-ink);
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+a, button, summary, label, select, input[type="checkbox"], input[type="radio"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: rgba(249, 214, 78, 0.35);
+}
+
+.font-retro {
+  font-family: var(--font-retro);
+  font-feature-settings: "tnum";
+  letter-spacing: 0;
+}
+
+/* ---------- 선곡기 공통 부품 ---------- */
+
+/* 진한 검정 프레임 화면 */
+.machine-screen {
+  background: var(--c-ink);
+  border-radius: var(--radius-frame);
+  padding: 4px;
+  box-shadow: inset 0 0 0 1px #000, 0 1px 0 var(--c-silver-hi), 0 -1px 0 var(--c-silver-lo);
+}
+
+/* 실버 외관 위 흰 버튼 (번호 입력, 예약) */
+.btn-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: var(--radius-ctl);
+  background: var(--c-white);
+  color: var(--c-ink);
+  font-weight: 700;
+  font-size: 16px;
+  border: 1.5px solid var(--c-ink);
+  box-shadow: 0 3px 0 var(--c-ink);
+  transition: transform 80ms ease, box-shadow 80ms ease;
+  white-space: nowrap;
+}
+.btn-key:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--c-ink); }
+.btn-key:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* 빨간 주 CTA */
+.btn-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: var(--radius-ctl);
+  background: var(--c-red);
+  color: var(--c-white);
+  font-weight: 800;
+  font-size: 17px;
+  border: 1.5px solid var(--c-red-deep);
+  box-shadow: 0 3px 0 var(--c-red-deep);
+  transition: transform 80ms ease, box-shadow 80ms ease, background 120ms ease;
+  white-space: nowrap;
+}
+.btn-cta:hover { background: #c4161f; }
+.btn-cta:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--c-red-deep); }
+.btn-cta:disabled { background: #7d5a5c; border-color: #5d4446; box-shadow: none; cursor: not-allowed; }
+
+/* 검정 위 외곽선 알약 (미리듣기, 예약) */
+.btn-pill-dark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 40px;
+  min-width: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--c-white);
+  color: var(--c-white);
+  background: transparent;
+  font-weight: 700;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.btn-pill-dark:hover { background: var(--c-ink-2); }
+.btn-pill-dark[aria-pressed="true"] { background: var(--c-white); color: var(--c-ink); }
+
+/* 파랑 위 필터 칩 */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1.5px solid var(--c-white);
+  color: var(--c-white);
+  font-weight: 700;
+  font-size: 15px;
+  white-space: nowrap;
+  background: transparent;
+  flex: none;
+}
+.chip:hover { background: var(--c-blue-hover); }
+.chip[aria-pressed="true"] {
+  background: var(--c-white);
+  color: var(--c-blue);
+}
+
+/* 가로 스크롤 영역: 원본의 회색 스크롤 트랙을 유지해 스크롤 가능함을 알린다 */
+.hscroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--c-silver-lo) rgba(255, 255, 255, 0.18);
+  -webkit-overflow-scrolling: touch;
+}
+.hscroll::-webkit-scrollbar { height: 6px; }
+.hscroll::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.18); border-radius: 3px; }
+.hscroll::-webkit-scrollbar-thumb { background: var(--c-silver-lo); border-radius: 3px; }
+
+.vscroll {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--c-blue-line) transparent;
+}
+
+/* 흰 종이 카드 (폼, 상세 정보) */
+.paper {
+  background: var(--c-white);
+  border: 1.5px solid var(--c-ink);
+  border-radius: var(--radius-ctl);
+  box-shadow: 0 3px 0 var(--c-ink);
+}
+
+.field-label { display: block; font-weight: 700; font-size: 15px; margin-bottom: 6px; }
+.field-hint { font-size: 14px; color: var(--c-muted-silver); margin-top: 4px; }
+.field-error { font-size: 14px; color: var(--c-danger-ink); margin-top: 4px; font-weight: 600; }
+.input {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1.5px solid var(--c-ink);
+  background: var(--c-white);
+  color: var(--c-ink);
+  font-size: 16px; /* iOS 확대 방지 */
+}
+.input[aria-invalid="true"] { border-color: var(--c-danger-ink); box-shadow: 0 0 0 1px var(--c-danger-ink); }
+textarea.input { min-height: 120px; resize: vertical; line-height: 1.6; }
+
+.tag-demo {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--c-yellow);
+  color: var(--c-ink);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.badge-yellow {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 4px;
+  background: var(--c-yellow);
+  color: var(--c-ink);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* 하단 도크(플레이어 + 메뉴): 키보드가 열린 동안 숨겨 입력창을 가리지 않는다 */
+.dock {
+  padding-bottom: var(--safe-b);
+  transition: transform 160ms ease;
+}
+html[data-kb-open="true"] .dock { transform: translateY(110%); }
+
+.page-pad-bottom { padding-bottom: calc(var(--dock-h) + var(--safe-b) + 24px); }
+
+@keyframes eq {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+.eq-bar { transform-origin: bottom; animation: eq 0.9s ease-in-out infinite; }
+.eq-bar:nth-child(2) { animation-delay: -0.3s; }
+.eq-bar:nth-child(3) { animation-delay: -0.6s; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin { animation: spin 0.9s linear infinite; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+/* ---------- 홈 선곡기 레이아웃 ---------- */
+.home {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "a" "b" "c";
+  height: calc(100dvh - var(--header-h) - var(--dock-h) - var(--safe-b));
+  min-height: 560px;
+  padding: 2px 10px 10px;
+}
+.home-a { grid-area: a; border-bottom-left-radius: 0; border-bottom-right-radius: 0; padding-bottom: 0; }
+.home-b { grid-area: b; border-top-left-radius: 0; border-top-right-radius: 0; padding-top: 0; min-height: 0; display: flex; flex-direction: column; }
+.home-c { grid-area: c; margin-top: 10px; }
+.home-a .panel-brown { border-radius: 9px 9px 0 0; }
+.home-b .panel-blue { border-radius: 0 0 9px 9px; }
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .home { max-width: 720px; margin: 0 auto; padding-inline: 20px; }
+}
+
+@media (min-width: 1024px) {
+  .home {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "a b" "c b";
+    column-gap: 28px;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 8px 32px 24px;
+    min-height: 620px;
+  }
+  .home-a { border-radius: var(--radius-frame); padding-bottom: 4px; display: flex; flex-direction: column; }
+  .home-b { border-radius: var(--radius-frame); padding-top: 4px; }
+  .home-a .panel-brown { border-radius: 9px; flex: 1; }
+  .home-b .panel-blue { border-radius: 9px; }
+  .home-c { margin-top: 16px; }
+}
+
+/* 모바일은 스크롤바가 숨겨지므로 오른쪽 페이드로 더 있음을 알린다 */
+.hscroll-fade::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 8px;
+  width: 28px;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(11, 46, 139, 0), var(--c-blue));
+}

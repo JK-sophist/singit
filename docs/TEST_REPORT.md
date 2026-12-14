@@ -1,0 +1,88 @@
+# TEST_REPORT — Phase 1 검증 결과
+
+실행일: 2026-12-14 · 환경: Ubuntu 24.04, Node.js 26.15.0, npm 11.21.3, Next.js 16.5.1, Playwright 1.66.0 (Chromium headless shell 160)
+
+## 명령과 결과
+
+`bash scripts/test.sh` → **종료코드 0**
+
+| 단계 | 명령 | 결과 |
+|---|---|---|
+| lint | `npm run lint` (eslint, next core-web-vitals + typescript) | PASS, 경고 0 |
+| typecheck | `npm run typecheck` (`next typegen && tsc --noEmit`) | PASS |
+| build | `npm run build` | PASS (정적 + 부분 프리렌더) |
+| 브라우저/단위 | `npx playwright test` (포트 3100) | **149 passed / 0 failed** |
+
+재검수(R02) 대응 후 결과다. 같은 스위트를 수정본 검수 서버에도 실행했다: `E2E_BASE_URL=http://127.0.0.1:3001 npx playwright test` → 149 passed (`docs/audit/reaudit-fix/regression-on-3001.txt`). 검수 수정 직후(2026-12-14)에는 146 passed였다. 최초 Phase 1 결과는 88 passed였다. 최종 실행 후 전체 스위트를 2회 더 실행해 146/146(플래키 없음)을 확인했다. 빌드는 `SINGIT_DIST_DIR=.next-test`로 따로 만든다.
+
+## 독립 검수 회귀 (2026-12-14)
+- `tests/e2e/audit-fixes.spec.ts`: A01~A14 재현 경로를 실제 UI로 밟는다. 시각 경계는 `page.clock.setFixedTime`으로 고정한다. 오디오는 `src`·`currentTime`·`paused`·`readyState`와 문서 전체 `audio` 요소 수를 확인한다.
+- `tests/e2e/responsive.spec.ts`: 탐색 행 가독성을 5개 폭에서 검사한다(제목 잘림·겹침 없음).
+- `tests/unit/domain.spec.ts`: 마감 규칙, 참여 검사, 수정 허용 필드, 공개 규칙, SNS 단일 영상 양성·음성 목록.
+- 수정 전 빌드에 같은 회귀 테스트를 실행한 결과 29개가 실패했다: `docs/audit/fix-screenshots/before-regression-run.txt`. 일부는 새 testid가 옛 빌드에 없어 실패한 것이다.
+- 항목별 결과와 증거: `docs/audit/CLAUDE_FIX_REPORT.md`.
+
+## 테스트 구성 (149개: unit 52 · mobile-390 66 · pc-1440 31)
+
+아래 표는 최초 88개 기준이다. 검수 회귀 58개는 위 절에 정리했다.
+
+| 프로젝트 | 수 | 내용 |
+|---|---|---|
+| unit | 26 | 목소리 N 정의, 커버 상태 전이, 권리 미확인 비공개, 챌린지 상태 전이·권한·선정 규칙, SNS URL 허용/거부(HTTP, 다른 호스트, 접미사 위장, 계정정보, 포트, IP, javascript:, 채널 루트, 빈 값), 매직바이트, 파일 검증, 파일명 경로 조작 |
+| mobile-390 (Pixel 7, 390×844) | 36 | 홈 10개, 반응형 16개, 흐름 10개 |
+| pc-1440 | 26 | 홈 10개 + 반응형 16개 |
+
+모든 E2E 테스트는 fixture(`tests/e2e/fixtures.ts`)를 쓴다. 이 fixture는 `pageerror`·`console.error`·`requestfailed`·HTTP 4xx/5xx 중 하나라도 나오면 테스트를 실패시킨다. `net::ERR_ABORTED`(이동·prefetch·음원 교체로 인한 취소)는 ‘취소’로 따로 기록하고 실패로 보지 않는다. 의도한 실패(음원 차단, 없는 주소)는 테스트마다 `expectFailure(/URL 패턴/)`으로 명시한 것만 허용한다. 수집 결과는 테스트 annotation에 남는다.
+
+### 홈 (`tests/e2e/home.spec.ts`)
+- 원본 시안 데이터 표시(1005번, 목소리 5, 가사 한 줄, 첫 커버 대기 선택, 1007·1008·1009, DEMO)
+- 곡 선택 시 상단만 갱신, **자동재생 없음**(조작 전 오디오 요소 0개)
+- 미리듣기 재생·일시정지, **페이지 이동 후에도 재생 유지**
+- 재생 중인 곡과 선택곡 구분 표시
+- 음원 로딩 실패 → 오류 안내 → 복구 후 재시도 성공
+- 미리듣기 음원 없는 곡 안내
+- 번호 입력 모달: 없는 번호, 찾기·선택, Esc 닫기
+- 예약 큐: 추가, 새로고침 후 유지, 빼기, “일정 예약이나 결제가 아님” 안내
+- 키보드만으로 필터 변경·곡 선택, 포커스 링 표시
+- 이 곡 부르기 → 선택곡 참여 화면
+
+### 반응형 (`tests/e2e/responsive.spec.ts`) — 360/390/430/768/1440 각각
+- 15개 경로(404 포함) 가로 넘침 없음
+- 홈: 하단 도크가 조작부·목록 마지막 곡을 가리지 않음, 문서 자체는 스크롤되지 않음
+- 서브 화면: 마지막 내용(신고 버튼)이 도크 위로 스크롤됨
+- 주 메뉴 이동과 `aria-current`
+
+### 흐름 (`tests/e2e/flows.spec.ts`)
+- 첫 커버 등록: HTTP·비허용 호스트·미동의 거부 → 성공 → 곡 상태 “커버 모집 중, 목소리 1” → 홈 첫 커버 대기 목록에서 빠짐
+- 모집 마감 곡은 등록 폼 없음
+- 곡 등록: 확장자 위장 파일 거부, 실제 파일 SHA-256 일치, 동일 해시 경고, 필수 항목 오류, 등록 후 공개 목록 미노출
+- 챌린지: 비소유자는 관리 패널 없음, open→selected 직접 전이 버튼 없음, 마감 → 선정 없이 확정 거부 → 선정 확정, 자율 확인 고지
+- 챌린지 생성: 작성 중 저장 → 공개
+- 신고 접수 → 운영자 화면 표시, 커버 게시중단 감사 로그
+- 증명: 결제 비활성, TEST 증명서·“외부 타임스탬프 없음(미연동)”
+- 로그인 → MY 탭(비공개 곡, 참여작, 증명 이력)
+- 탐색: 번호, 창작자명, 커버 상태 필터
+
+## 테스트 중 발견해 고친 실제 결함
+1. **음원 로딩 실패 문구 오류**: 소스 로드 실패 시 `play()`가 `NotSupportedError`로 먼저 거부되어 “재생하지 못했어요”라는 모호한 문구가 나왔다 → 불러오기 실패 안내로 수정 (`src/lib/audio.ts`).
+2. **탐색 URL 경쟁 상태(간헐 실패)**: 빠르게 입력한 뒤 필터를 바꾸면 렌더 시점의 이전 검색 파라미터로 URL을 덮어써 지운 검색어가 되살아났다 → 현재 `window.location.search` 기준으로 갱신, 검색어는 로컬 상태로 즉시 반영 (`ExploreView.tsx`). 재시도 설정으로 덮지 않고 원인을 고쳤다.
+3. 테스트 쪽 선택자 모호성 3건(PC에서 숨겨진 가사 줄, 미니 플레이어 곡명 중복, “비공개” 문구 중복) 수정.
+
+## 스크립트 검증 (수동 실행)
+| 검사 | 결과 |
+|---|---|
+| `setup.sh` 2회 연속 | 두 번째는 “의존성이 최신입니다”로 건너뜀 |
+| `start.sh` | 빌드 후 `http://localhost:3000` 200, PID·로그 기록 |
+| `start.sh` 재실행 | “이미 실행 중” 안내, 종료코드 0 |
+| 포트 3000을 다른 프로세스가 점유 | “다른 프로세스가 사용 중” 오류, 종료코드 1 |
+| `stop.sh` | 기록된 프로세스 그룹만 종료, 같은 시점에 실행 중이던 무관한 `http.server`는 그대로 살아 있음 확인 |
+| `stop.sh` 재실행 | “기록이 없습니다”, 종료코드 0 |
+
+## 화면 캡처 검사
+`node scripts/capture-screens.mjs` — 12개 경로 × 5개 폭 = 60장 + 원본 비교 1장, 캡처 중 콘솔 오류 없음. `docs/design/screenshots/`
+
+## 검증하지 못한 것
+- 실제 iOS Safari / Android Chrome 기기(가상 키보드 동작, safe-area 실기기 값). Chromium 모바일 에뮬레이션만 확인.
+- Firefox, WebKit 엔진(브라우저 미설치).
+- 스크린리더 실사용 테스트(구조·라벨·aria-live만 코드와 자동 테스트로 확인).
+- 자동 접근성 엔진(axe) 미도입 — Phase 3 항목.
