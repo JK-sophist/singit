@@ -18,11 +18,42 @@ function arg(name: string): string | undefined {
 
 async function readPassword(): Promise<string> {
   if (process.env.SINGIT_ADMIN_PASSWORD) return process.env.SINGIT_ADMIN_PASSWORD;
-  if (process.stdin.isTTY) process.stderr.write("운영자 비밀번호(10자 이상, 화면에 표시되지 않음): ");
+  const tty = process.stdin.isTTY;
+  if (tty) {
+    process.stderr.write("운영자 비밀번호(12자 이상, 입력이 화면에 표시되지 않음): ");
+    // 입력 글자를 화면에 되돌려 보이지 않게 한다
+    process.stdin.setRawMode(true);
+    return new Promise<string>((resolve, reject) => {
+      let buf = "";
+      const onData = (chunk: Buffer) => {
+        for (const ch of chunk.toString("utf8")) {
+          if (ch === "\r" || ch === "\n") {
+            done();
+            resolve(buf);
+            return;
+          }
+          if (ch === "\u0003") {
+            done();
+            reject(new Error("취소했습니다."));
+            return;
+          }
+          if (ch === "\u007f" || ch === "\b") buf = buf.slice(0, -1);
+          else buf += ch;
+        }
+      };
+      const done = () => {
+        process.stdin.off("data", onData);
+        process.stdin.setRawMode(false);
+        process.stdin.pause();
+        process.stderr.write("\n");
+      };
+      process.stdin.on("data", onData);
+      process.stdin.resume();
+    });
+  }
   const rl = createInterface({ input: process.stdin, terminal: false });
   const line = await new Promise<string>((resolve) => rl.once("line", resolve));
   rl.close();
-  if (process.stdin.isTTY) process.stderr.write("\n");
   return line.trim();
 }
 

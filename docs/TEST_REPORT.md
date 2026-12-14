@@ -1,4 +1,38 @@
-# TEST_REPORT — Phase 1 검증 결과
+# TEST_REPORT — 검증 결과
+
+## Phase 2 (2026-12-15)
+
+환경: Ubuntu 24.04, Node.js 22, Next.js 16.5.1, Prisma 7.10.1, PostgreSQL 17(docker), FFmpeg 6.1.1, Playwright 1.66.0
+
+`bash scripts/test.sh` → **종료코드 0** (lint · typecheck · build · db · migrate-test · playwright 모두 PASS)
+
+| 프로젝트 | 수 | 내용 |
+|---|---|---|
+| unit | 61 | 도메인 규칙(기존) + `server.spec.ts`(scrypt, 로그 마스킹, 파일 형식 검증을 ffmpeg로 만든 실제 파일로, 저장 경로 조작, SNS 검증) + `rate-limit.spec.ts`(운영 숫자 그대로 검사용 DB에서 10회 후 429) |
+| api | 22 | `tests/api/security.spec.ts`: CSRF, 회원가입 검증, 세션 쿠키·DB 해시 저장, 로그인 실패 문구·요청 제한, IDOR(곡·음원·MR·챌린지·소명·증명), 운영자 접근 401/403, 정지 즉시 세션 끊김, 업로드 검증(400·413·경로 조작), 동일 해시 시스템 신고, SQL 주입 검색, 415/413, SNS URL(SSRF·중복·모집 마감), 음원 Range·nosniff, 감사 로그 불변(DB 트리거), 권리·게시중단 감사 기록, 통계, TEST 증명, 보상 자율 확인(금액 필드 없음), 보안 헤더, 상태 확인(BUILD_ID) |
+| mobile-390 | 69 | 홈·탐색·상세·참여·등록·챌린지·MY·운영자 흐름을 실제 서버와 DB로. 검수 회귀 A01~A14를 서버 검증 기준으로 재작성 |
+| pc-1440 | 31 | 같은 흐름의 PC 폭 |
+| **합계** | **183** | 0 failed, 0 flaky |
+
+- 검사 서버(3100)는 검사용 DB `singit_test`와 `var/uploads-test`를 쓰고, 시작 시 DB를 비우고 시연 데이터를 다시 넣는다(`tests/global-setup.ts`). 상태를 바꾸는 테스트는 자기 회원·곡·챌린지를 API로 새로 만든다.
+- 서버 시각 조건(마감 경과)은 검사용 DB의 마감 시각을 UTC로 직접 바꿔 만든다(`tests/support/db.ts`).
+- 검사 서버는 같은 IP에서 계정을 많이 만들기 때문에 요청 제한 배수를 20으로 둔다. 운영 숫자(배수 1)는 단위 테스트가 따로 확인한다.
+- 브라우저 오류·콘솔 오류·실패한 요청은 모두 실패로 본다(CSP 적용 후에도 위반 0).
+
+### 재시작 영속성 (수동, 2026-12-15)
+`HOST=127.0.0.1 SINGIT_INSTANCE=persist SINGIT_DIST_DIR=.next-persist bash scripts/start.sh 3300`으로 개발 DB를 쓰는 서버를 띄움
+→ API로 회원 가입·곡 업로드(곡 번호 1013, SHA-256 `a26afcde8a11…`)
+→ `stop.sh`와 `db.sh down`(DB 컨테이너까지 정지) → `start.sh` 다시 실행
+→ 같은 계정 로그인 200, 내 곡 관리에서 같은 번호·제목·해시, 음원 200(168,810 바이트). 확인 후 3300 서버를 정지했다.
+- 이 검사로 개발 DB에 비공개 검사곡 1개와 검사 회원 1명(`persist_q6neny`)이 남아 있다(삭제는 사용자 승인 사항이라 지우지 않음).
+
+### 기타 수동 확인
+- `scripts/admin.sh create`: 가상 터미널에서 비밀번호가 화면에 표시되지 않고 계정이 생성됨(검사용 DB).
+- 새 화면(로그인·MY·내 곡 관리·운영자·증명) 390/1440 캡처로 기존 디자인 토큰·부품과 일치 확인. 홈 화면은 변경 없음.
+
+---
+
+# Phase 1 검증 결과
 
 실행일: 2026-12-14 · 환경: Ubuntu 24.04, Node.js 26.15.0, npm 11.21.3, Next.js 16.5.1, Playwright 1.66.0 (Chromium headless shell 160)
 

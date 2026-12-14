@@ -2,7 +2,7 @@
 
 # SINGIT 작업 규칙
 
-진행 단계: **Phase 1 완료 + 독립 검수 수정 완료, 디자인 승인 대기.** 승인 전에는 백엔드·결제·배포를 시작하지 않는다. 현재 상태와 다음 할 일은 `docs/PROGRESS.md`.
+진행 단계: **Phase 2(실제 DB·API) 완료, 사용자 확인 대기. Phase 3·결제·배포는 승인 전 시작 금지.** 현재 상태와 다음 할 일은 `docs/PROGRESS.md`.
 
 ## 우선순위 (충돌 시 위가 이김)
 1. `specs/MASTER_V1.0.md` — 원 지시문. 제품 정책 변경 금지 항목 포함.
@@ -15,7 +15,8 @@
 - 실제 결제·외부 신뢰 타임스탬프 활성화 (승인 전). 시연 증명서는 반드시 TEST 표시
 - 서버가 사용자 입력 URL로 요청 보내기 (SSRF). SNS URL은 `validateSnsUrl` 허용 호스트+HTTPS만
 - 자동재생. `play()`는 사용자 조작 핸들러에서만
-- 시연 fixture(`src/lib/demo/`)를 운영 데이터와 섞기
+- 시연 fixture(`src/lib/demo/`)를 운영 데이터와 섞기. 화면 코드는 fixture를 import하지 않는다(시드 `scripts/lib/demo-seed.ts`만, `isDemo=true`)
+- 기존 마이그레이션 수정·삭제, `migrate reset`·볼륨 삭제 등 데이터 삭제(사용자 승인 사항). 스키마 변경은 새 마이그레이션으로만
 - 테스트를 지우거나 건너뛰어 통과시키기, 미구현을 완료로 보고하기
 - `pkill`/`pgrep -f` 같은 이름 패턴으로 프로세스 종료 (자기 셸까지 죽인 전례 있음). 서버 종료는 `scripts/stop.sh`만
 
@@ -28,14 +29,17 @@
 - 시각 비교·정렬은 ISO 문자열이 아니라 `Date.parse` 숫자로(`…Z`와 `….000Z`는 같은 시각, 재검수 R02).
 - fixture 구조를 바꾸면 `store.ts`의 persist `name` 버전을 올린다(오래된 localStorage가 덮어씀).
 - 테스트 톤을 다시 생성하면 SHA-256이 바뀐다 → fixtures와 `tests/` 기대값 갱신.
+- 서버 규칙은 `src/server/services/*`, 화면과 같은 판단은 `src/lib/domain.ts`를 서버도 import해 재사용한다. 스토어는 API 캐시이고 목록에서 빠진 곡은 `unavailable`.
+- DB 시각은 `timestamp(3)`에 UTC. `pg`로 직접 쓸 때 JS Date를 넘기면 로컬(KST)로 저장된다 → UTC 문자열 + `::timestamp`.
+- E2E 서버(3100)는 검사용 DB `singit_test`·`var/uploads-test`를 쓰고 시작 시 비운다. 상태를 바꾸는 테스트는 `tests/support/api.ts`로 자기 데이터를 만든다. Playwright를 직접 돌리기 전 `SINGIT_DIST_DIR=.next-test npm run build`.
 
 ## 명령
 - 수정본 검수: `bash scripts/review.sh`(→ 127.0.0.1:3001, `.next-review`, 실행 중인 3000번·`.next`를 건드리지 않음) / `review.sh stop`. 실행 중 주소에 회귀: `E2E_BASE_URL=http://127.0.0.1:3001 npx playwright test`. “서버가 200을 준다 = 최신 빌드”로 가정하지 말고 BUILD_ID를 확인한다
-- `bash scripts/setup.sh` / `start.sh [포트]` / `stop.sh` / `test.sh` (lint→typecheck→build→Playwright, E2E는 3100 포트, 빌드는 `.next-test`에 따로 만들어 실행 중 서버의 `.next`를 건드리지 않음)
+- `bash scripts/setup.sh`(.env 생성·DB·마이그레이션·시드) / `start.sh [포트]` / `stop.sh` / `test.sh` (lint→typecheck→build→db→migrate-test→Playwright, E2E는 3100 포트, 빌드는 `.next-test`) / `db.sh up|down|status|migrate|migrate-test|seed-demo` / `admin.sh create`
 - E2E에서 의도한 네트워크 실패(음원 차단, 없는 주소)는 `expectFailure(/URL 패턴/)`으로 명시해야 통과한다.
 - 화면 캡처: 서버 실행 후 `node scripts/capture-screens.mjs http://localhost:3000 docs/design/screenshots`
 
 ## 문서
-검수 수정 `docs/audit/CLAUDE_FIX_REPORT.md`·`CLAUDE_REAUDIT_FIX_REPORT.md` · 제품 `docs/PRODUCT_SPEC.md` · 디자인 `docs/DESIGN_SYSTEM.md` · 화면 `docs/STORYBOARD.md` · 흐름 `docs/USER_FLOW.md` · 권리 `docs/RIGHTS_POLICY.md` · 보안 `docs/SECURITY.md` · 스킬 `docs/SKILLS.md` · 결정 `docs/DECISIONS.md` · 진행 `docs/PROGRESS.md` · 설치 `docs/INSTALLATION.md` · 테스트 `docs/TEST_REPORT.md`
+검수 수정 `docs/audit/CLAUDE_FIX_REPORT.md`·`CLAUDE_REAUDIT_FIX_REPORT.md` · API `docs/API.md` · DB `docs/DATABASE.md` · 제품 `docs/PRODUCT_SPEC.md` · 디자인 `docs/DESIGN_SYSTEM.md` · 화면 `docs/STORYBOARD.md` · 흐름 `docs/USER_FLOW.md` · 권리 `docs/RIGHTS_POLICY.md` · 보안 `docs/SECURITY.md` · 스킬 `docs/SKILLS.md` · 결정 `docs/DECISIONS.md` · 진행 `docs/PROGRESS.md` · 설치 `docs/INSTALLATION.md` · 테스트 `docs/TEST_REPORT.md`
 
 모든 보고는 한국어로 한다.

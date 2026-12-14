@@ -3,15 +3,29 @@
 ## 요구 사항
 - Ubuntu 22.04+ (검증: 24.04)
 - Node.js **22.12 이상 LTS** (검증: 26.15.0), npm 10+
-- FFmpeg: 테스트 톤을 다시 만들 때만 (`sudo apt install ffmpeg`)
-- DB·클라우드·API 키: **Phase 1에서는 필요 없음**
+- **FFmpeg(ffprobe)**: 업로드 음원 검증에 필수 (`sudo apt install ffmpeg`)
+- **Docker** (compose 플러그인): PostgreSQL 17 컨테이너 `singit-postgres`를 `127.0.0.1:55432`에 띄운다
+- 클라우드·외부 API 키·유료 서비스: 필요 없음
 
 ## 설치
 ```bash
 bash scripts/setup.sh
 ```
-- Node 버전 확인 → `npm ci`(lockfile 기준, 이미 최신이면 건너뜀) → Playwright Chromium 설치 → 테스트 톤 없으면 생성.
-- 반복 실행해도 안전하다.
+- Node 버전 확인 → `npm ci`(lockfile 기준, 이미 최신이면 건너뜀) → Playwright Chromium 설치 → 테스트 톤 없으면 생성
+  → `.env`가 없으면 **무작위 DB 비밀번호·시연 비밀번호로 생성**(권한 600, 커밋 금지. 있으면 건드리지 않음)
+  → DB 컨테이너 시작·검사용 DB 생성 → Prisma 클라이언트 생성·마이그레이션 → 시연 데이터(`SINGIT_DEMO_MODE=true`일 때, 이미 있으면 건너뜀).
+- 반복 실행해도 안전하다. 데이터를 지우는 단계는 없다.
+- 시연 계정: `haneulsu@demo.singit.local`(창작자), `haruum@…`, `dalmuri@…`, `demoadmin@…`(운영자). 비밀번호는 `.env`의 `SINGIT_DEMO_PASSWORD`.
+- 실제 운영자 계정: `bash scripts/admin.sh create --email … --handle … --name …`(비밀번호는 콘솔에서 입력, 화면에 표시되지 않음, 12자 이상). 웹에는 운영자 생성 경로가 없다.
+
+## 데이터베이스
+```bash
+bash scripts/db.sh up | down | status   # down은 컨테이너만 멈춤, 데이터 볼륨 유지
+bash scripts/db.sh migrate              # 개발 DB 마이그레이션 (start.sh가 자동 실행)
+bash scripts/db.sh migrate-test         # 검사용 DB (test.sh가 자동 실행)
+bash scripts/db.sh seed-demo
+```
+구조는 `docs/DATABASE.md`, API는 `docs/API.md`. 업로드 파일은 `var/uploads/`(커밋 안 함).
 - Chromium 실행에 OS 라이브러리가 부족하면(다른 PC) 관리자 권한으로: `sudo npx playwright install-deps chromium`
   - 이 환경에서는 추가 라이브러리 없이 동작해 실행하지 않았다.
 
@@ -21,7 +35,9 @@ bash scripts/start.sh          # 0.0.0.0:3000 (이 기기: http://127.0.0.1:3000
 bash scripts/start.sh 3002     # 다른 포트
 bash scripts/stop.sh
 ```
-- 소스가 바뀌었으면 자동으로 프로덕션 빌드 후 `next start`.
+- `.env` 필수. DB 컨테이너를 켜고 마이그레이션을 적용한 뒤, 소스(또는 `prisma/`)가 바뀌었으면 프로덕션 빌드 후 `next start`.
+- 데이터는 DB 볼륨과 `var/uploads`에 남으므로 `stop.sh` → `start.sh` 후에도 그대로다.
+- 상태 확인: `curl http://127.0.0.1:3000/api/health` → DB 연결과 제공 중인 BUILD_ID.
 - 기본 `0.0.0.0`에 바인딩(같은 네트워크의 기기에서 접속 가능, D-13 사용자 결정). 이 기기에서만 열려면 `HOST=127.0.0.1 bash scripts/start.sh`.
 - PID `.run/singit.pid`, 로그 `.run/singit.log`.
 - 포트를 다른 프로세스가 쓰면 실패(종료코드 1). 이미 이 프로젝트 서버가 떠 있으면 재사용하되, **그 서버의 빌드가 현재 소스보다 오래되었으면 경고하고 종료코드 3**. 반영하려면 `stop.sh` 후 `start.sh`.
@@ -41,6 +57,9 @@ bash scripts/test.sh           # lint → typecheck → build → Playwright, �
 npm run lint | npm run typecheck | npm run build | npx playwright test
 ```
 E2E 서버는 3100 포트(`E2E_PORT`로 변경). `test.sh`는 `SINGIT_DIST_DIR=.next-test`로 빌드해 실행 중인 서버의 `.next`를 덮어쓰지 않는다. 결과 요약 `.run/test-summary.txt`, HTML 리포트 `playwright-report/`.
+- 검사 서버는 **검사용 DB `singit_test`와 `var/uploads-test`**를 쓴다. 시작 시 이 DB를 비우고 시연 데이터를 다시 넣는다(개발 DB `singit`은 건드리지 않음).
+- Playwright를 직접 돌릴 때는 먼저 `SINGIT_DIST_DIR=.next-test npm run build`.
+- `E2E_BASE_URL`로 이미 떠 있는 서버를 검사하면 DB 초기화를 하지 않는다. 그 서버가 검사용 DB를 쓰지 않으면 DB를 직접 고치는 일부 테스트(마감 시각 조정)는 맞지 않는다.
 
 ## 개발 서버
 ```bash
@@ -54,10 +73,10 @@ node scripts/capture-screens.mjs http://localhost:3000 docs/design/screenshots [
 ```
 
 ## 환경변수
-`.env.example` 참고. Phase 1은 설정할 값이 없다. 실제 `.env*` 파일은 커밋하지 않는다(`.gitignore`).
+`.env.example` 참고(설명 포함). `setup.sh`가 `.env`를 만든다. 실제 `.env*` 파일은 커밋하지 않는다(`.gitignore`, `.env.example`만 예외).
 
-## 시연 데이터 초기화
-브라우저 MY → “시연 데이터 초기화”, 또는 개발자 도구에서 localStorage `singit-demo-v3` 삭제.
+## 브라우저 캐시
+화면 상태(재생·예약 캐시)는 localStorage `singit-v4`에 있고, 원본 데이터는 서버 DB다. 캐시를 지워도 데이터는 사라지지 않는다.
 
 ## 검수 수정 증거 다시 만들기
 ```bash
