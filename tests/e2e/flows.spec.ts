@@ -1,5 +1,5 @@
 import path from "node:path";
-import { addCover, asDemo, loginAs, newChallenge, newUser, publicSong, uploadSong, youtubeUrl } from "../support/api";
+import { addCover, asDemo, loginAs, newChallenge, newUser, publicSong, uniqueMp3, uploadSong, youtubeUrl } from "../support/api";
 import { demoEmail, demoPassword } from "../support/env";
 import { expect, test } from "./fixtures";
 
@@ -205,4 +205,28 @@ test("탐색: 번호·검색어·필터", async ({ page }) => {
   await page.getByLabel("커버 상태").selectOption("closed");
   await expect(page.getByTestId("explore-row-1006")).toBeVisible();
   await expect(page.getByTestId("explore-row-1005")).toHaveCount(0);
+});
+
+test("내 곡 관리: 커버 모집 마감, MR 등록, 가사 수정이 서버에 저장된다", async ({ page }) => {
+  const owner = await newUser("창작");
+  const song = await publicSong(owner, { title: "관리 검사곡" });
+  await loginAs(page, owner);
+  await page.goto(`/my/songs/${song.id}`);
+  await expect(page.getByTestId("my-song-state")).toHaveText("공개 중");
+  await page.getByTestId("cover-policy").uncheck();
+  await expect(page.getByTestId("song-settings-msg")).toHaveText("커버 모집을 마감했어요.");
+  await page.getByTestId("mr-file").setInputFiles({ name: "mr.mp3", mimeType: "audio/mpeg", buffer: uniqueMp3(1002) });
+  await expect(page.getByTestId("song-settings-msg")).toHaveText("MR을 등록했어요.");
+  await page.getByTestId("lyrics-open").click();
+  await page.getByTestId("lyrics-text").fill("고친 첫 줄\n고친 둘째 줄");
+  await page.getByTestId("lyrics-save").click();
+  await expect(page.getByText("가사를 고쳤어요.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId("cover-policy")).not.toBeChecked();
+  // 공개 화면: 모집 마감, MR 재생 가능, 고친 가사
+  await page.goto(`/songs/${song.id}`);
+  await expect(page.getByText("고친 첫 줄").first()).toBeVisible();
+  await expect(page.getByTestId("detail-mr")).toBeEnabled();
+  await page.goto(`/songs/${song.id}/sing`);
+  await expect(page.getByText("창작자가 커버 모집을 마감했어요.")).toBeVisible();
 });

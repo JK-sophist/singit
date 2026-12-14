@@ -533,6 +533,7 @@ export function MySongView({ params }: { params: Promise<{ id: string }> }) {
   const [busy, setBusy] = useState(false);
   // 서버가 소유자인지 확인한다. 남의 곡이면 404/403 → '없음'으로 보여 준다
   const remote = useRemote<Required<Bundle> & { reports: Report[] }>(me ? `/api/me/songs/${id}` : null, { merge: (d) => d });
+  const cached = useStore((s) => s.songs.find((x) => x.id === id));
 
   if (!hydrated) return <LoadingScreen />;
   if (!me) {
@@ -543,7 +544,8 @@ export function MySongView({ params }: { params: Promise<{ id: string }> }) {
     );
   }
   if (remote.status === "loading") return <LoadingScreen />;
-  const song = remote.status === "ok" ? remote.data?.songs.find((s) => s.id === id) : undefined;
+  // 서버가 소유자임을 확인한 뒤(remote ok)에는 수정 결과가 반영되는 전역 캐시의 값을 쓴다
+  const song = remote.status === "ok" ? (cached ?? remote.data?.songs.find((s) => s.id === id)) : undefined;
   if (!song || song.creatorId !== me.id) return <NotFoundScreen>내가 등록한 곡이 아니거나 없는 곡이에요.</NotFoundScreen>;
 
   const hidden = hiddenReason(song);
@@ -655,6 +657,7 @@ export function MySongView({ params }: { params: Promise<{ id: string }> }) {
           </Paper>
 
           <SongSettings song={song} />
+          <LyricsEdit song={song} />
 
           <Paper aria-labelledby="ms-rights">
             <PaperTitle id="ms-rights">등록한 권리 정보</PaperTitle>
@@ -751,7 +754,10 @@ function SongSettings({ song }: { song: Song }) {
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  // 누른 즉시 체크 상태를 바꾸고(낙관적 반영), 실패하면 서버 값으로 되돌린다
+  const [optimistic, setOptimistic] = useState<{ for: string; open: boolean } | null>(null);
   if (song.moderationStatus === "taken-down") return null;
+  const open = optimistic && optimistic.for === song.coverPolicy ? optimistic.open : song.coverPolicy === "open";
   const run = async (fn: () => Promise<Song>, ok: string) => {
     setBusy(true);
     try {
@@ -770,14 +776,16 @@ function SongSettings({ song }: { song: Song }) {
         <input
           type="checkbox"
           className="h-6 w-6 accent-[var(--c-red)]"
-          checked={song.coverPolicy === "open"}
+          checked={open}
           disabled={busy}
-          onChange={(e) =>
-            run(
-              () => apiFetch<Song>(`/api/songs/${song.id}`, { method: "PATCH", json: { coverPolicy: e.target.checked ? "open" : "closed" } }),
-              e.target.checked ? "커버 모집을 열었어요." : "커버 모집을 마감했어요.",
-            )
-          }
+          onChange={(e) => {
+            const next = e.target.checked;
+            setOptimistic({ for: song.coverPolicy, open: next });
+            void run(
+              () => apiFetch<Song>(`/api/songs/${song.id}`, { method: "PATCH", json: { coverPolicy: next ? "open" : "closed" } }),
+              next ? "커버 모집을 열었어요." : "커버 모집을 마감했어요.",
+            ).finally(() => setOptimistic(null));
+          }}
           data-testid="cover-policy"
         />
         SNS 커버를 받을게요
@@ -808,6 +816,83 @@ function SongSettings({ song }: { song: Song }) {
         <p role={msg.kind === "err" ? "alert" : "status"} className={msg.kind === "err" ? "field-error" : "field-hint font-semibold text-ok"} data-testid="song-settings-msg">
           {msg.text}
         </p>
+      )}
+    </Paper>
+  );
+}
+
+/** 가사 수정(소유자). 제목·파일은 등록 기록과 묶여 있어 바꾸지 않는다 */
+function LyricsEdit({ song }: { song: Song }) {
+  const merge = useStore((s) => s.merge);
+  const uid = useId();
+  const [form, setForm] = useState<null | { lyricLine: string; lyrics: string }>(null);
+  const [err, setErr] = useState<Record<string, string>>({});
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (song.moderationStatus === "taken-down") return null;
+  return (
+    <Paper aria-labelledby={`${uid}-lyrics`}>
+      <PaperTitle id={`${uid}-lyrics`}>가사</PaperTitle>
+      {form ? (
+        <form
+          noValidate
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!form.lyrics.trim()) {
+              setErr({ lyrics: "가사를 입력하세요." });
+              document.getElementById(`${uid}-ly`)?.focus();
+              return;
+            }
+            setBusy(true);
+            try {
+              merge({ songs: [await apiFetch<Song>(`/api/songs/${song.id}`, { method: "PATCH", json: { lyricLine: form.lyricLine.trim(), lyrics: form.lyrics.trim() } })] });
+              setForm(null);
+              setErr({});
+              setMsg("가사를 고쳤어요.");
+            } catch (e2) {
+              const fe = e2 instanceof ApiClientError ? e2.fields : {};
+              setErr(Object.keys(fe).length ? fe : { lyrics: msgOf(e2) });
+            } finally {
+              setBusy(false);
+            }
+          }}
+          data-testid="lyrics-form"
+        >
+          <label htmlFor={`${uid}-ll`} className="field-label">
+            대표 가사 한 줄
+          </label>
+          <input id={`${uid}-ll`} className="input" maxLength={60} value={form.lyricLine} onChange={(e) => setForm({ ...form, lyricLine: e.target.value })} aria-describedby={`${uid}-ll-err`} />
+          <p id={`${uid}-ll-err`} className="field-error" role="alert">
+            {err.lyricLine}
+          </p>
+          <label htmlFor={`${uid}-ly`} className="field-label">
+            전체 가사
+          </label>
+          <textarea id={`${uid}-ly`} className="input min-h-[160px]" maxLength={5000} value={form.lyrics} onChange={(e) => setForm({ ...form, lyrics: e.target.value })} aria-invalid={!!err.lyrics} aria-describedby={`${uid}-ly-err`} data-testid="lyrics-text" />
+          <p id={`${uid}-ly-err`} className="field-error" role="alert">
+            {err.lyrics}
+          </p>
+          <div className="flex gap-2">
+            <button type="submit" className="btn-cta" disabled={busy} data-testid="lyrics-save">
+              저장
+            </button>
+            <button type="button" className="btn-key" onClick={() => { setForm(null); setErr({}); }}>
+              취소
+            </button>
+          </div>
+        </form>
+      ) : (
+        <>
+          <p className="line-clamp-3 whitespace-pre-line text-[15px]">{song.lyrics}</p>
+          {msg && (
+            <p role="status" className="field-hint font-semibold text-ok">
+              {msg}
+            </p>
+          )}
+          <button type="button" className="btn-key mt-3 w-full" onClick={() => { setMsg(""); setForm({ lyricLine: song.lyricLine, lyrics: song.lyrics }); }} data-testid="lyrics-open">
+            가사 고치기
+          </button>
+        </>
       )}
     </Paper>
   );

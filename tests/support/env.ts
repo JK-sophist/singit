@@ -27,7 +27,7 @@ export function testEnv(): Record<string, string> {
     STORAGE_LOCAL_DIR: "./var/uploads-test",
     SINGIT_DEMO_MODE: "true",
     COOKIE_SECURE: "false",
-    RATE_LIMIT_SCALE: "5",
-    LOG_LEVEL: "warn",
+    RATE_LIMIT_SCALE: "20", // 검사는 한 IP에서 계정을 많이 만든다. 운영 숫자(배수 1)는 tests/unit/rate-limit.spec.ts가 따로 확인
+    LOG_LEVEL: "error",
   };
 }

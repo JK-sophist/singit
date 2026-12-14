@@ -28,7 +28,7 @@ export function CoverVideoLink({ cover, singerName }: { cover: Cover; singerName
     <a
       href={check.normalized}
       target="_blank"
-      rel="noopener noreferrer nofollow"
+      rel="noopener noreferrer nofollow ugc"
       referrerPolicy="no-referrer"
       className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-md border-[1.5px] border-white px-3 text-[14px] font-bold text-white hover:bg-blue-deep"
       aria-label={`${singerName}님의 커버 영상 열기, ${PLATFORM_LABEL[cover.platform]} 새 창`}

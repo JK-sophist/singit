@@ -97,7 +97,7 @@ export function toErrorResponse(err: unknown, requestId: string): Response {
 /** JSON 본문 읽기 + zod 검증. 크기 상한 기본 64KB */
 export async function readJson<T extends z.ZodType>(req: NextRequest, schema: T, maxBytes = 64 * 1024): Promise<z.infer<T>> {
   const type = req.headers.get("content-type") ?? "";
-  if (!type.toLowerCase().startsWith("application/json")) throw badRequest("JSON 형식으로 보내 주세요.");
+  if (!type.toLowerCase().startsWith("application/json")) throw new ApiError(415, "UNSUPPORTED_MEDIA_TYPE", "JSON 형식으로 보내 주세요.");
   const len = Number(req.headers.get("content-length") ?? "0");
   if (len > maxBytes) throw new ApiError(413, "TOO_LARGE", "요청이 너무 커요.");
   const text = await req.text();

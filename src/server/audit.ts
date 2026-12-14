@@ -30,10 +30,13 @@ export async function writeAudit(input: AuditInput, tx: Tx = db()): Promise<void
       action: input.action,
       targetType: input.targetType,
       targetId: input.targetId,
-      fromState: input.fromState ?? null,
-      toState: input.toState ?? null,
+      // DB 열거형 이름(taken_down)이 아니라 API·화면과 같은 표기(taken-down)로 남긴다
+      fromState: stateLabel(input.fromState),
+      toState: stateLabel(input.toState),
       reason: (input.reason ?? "").slice(0, 500),
       meta: input.meta,
     },
   });
 }
+
+const stateLabel = (v: string | null | undefined) => (v == null ? null : v.replace(/_/g, "-"));

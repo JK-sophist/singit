@@ -1,6 +1,7 @@
 # PROGRESS — 진행 현황
 
-현재: **Phase 1 완료 + 독립 검수(CODEX_AUDIT) 수정 완료 → 디자인 승인 게이트에서 정지** (2026-12-14)
+현재: **Phase 2 구현 진행 중 (2026-12-14)** — 2-1~2-6 서버·화면 연결, 보안 요구사항 반영, 전체 테스트 183 passed(단위·API·E2E 390/1440).
+남은 일: docs/API.md·DATABASE.md 작성, INSTALLATION·TEST_REPORT·DECISIONS 갱신, `.env.example` 보강, 스크립트 재시작 영속성 수동 검증, `scripts/test.sh` 전체 실행 확인.
 
 ## Phase 0 — 점검·스킬·문서 ✅
 - [x] 저장소 점검: 커밋 없는 새 저장소. 기존 파일(README, specs, docs/reference, .claude/settings.json)은 삭제·수정하지 않음 (README에는 실행 안내만 덧붙임)
