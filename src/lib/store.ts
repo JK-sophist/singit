@@ -133,12 +133,18 @@ let mergeSeq = 0;
 const touched = new Map<string, number>();
 
 /*
- * 예약 목록 저장: 한 번에 PUT 하나만 보낸다. 저장 중에 또 바뀌면 끝난 뒤 최신 목록을 다시 보낸다.
- * 그래서 늦게 도착한 응답이 더 새 의도를 덮지 않는다. 계정이 바뀌면(로그아웃·다른 계정) 이전 응답은 버린다.
+ * 예약 목록 저장: 로그인 세션(세대)마다 한 번에 PUT 하나만 보낸다. 저장 중에 또 바뀌면 끝난 뒤 최신 목록을 다시 보낸다.
+ * 그래서 늦게 도착한 응답이 더 새 의도를 덮지 않는다.
+ * 로그아웃·계정 전환(setMe·boot)은 세대를 바꾼다(resetQueueSync). 이전 세대의 요청은
+ *  - 현재 세대의 저장을 막지 않고(Codex 검증 V-01: 막으면 새 계정의 변경이 저장되지 않은 채 '정상'으로 보였다),
+ *  - 응답이 와도 현재 화면·상태를 바꾸지 않는다.
+ * 단, 같은 계정이면 서버에 도착하는 순서를 지키기 위해 현재 세대의 저장은 이전 요청이 끝난 뒤 보낸다.
  */
 let queueTimer: ReturnType<typeof setTimeout> | null = null;
-let queueInFlight = false;
 let queueDirty = false;
+let queueGen = 0;
+/** 진행 중인 저장 요청(마지막 하나). gen이 현재 세대와 다르면 이전 세션의 요청 */
+let queueInflight: { gen: number; owner: string; done: Promise<void> } | null = null;
 /** 서버 목록을 불러오기 전에 누른 예약·삭제(불러온 뒤 순서대로 다시 적용한다) */
 let pendingOps: { id: string; add: boolean }[] = [];
 
@@ -147,7 +153,10 @@ function resetQueueSync() {
   queueTimer = null;
   queueDirty = false;
   pendingOps = [];
+  queueGen += 1;
 }
+
+const savingNow = () => queueInflight !== null && queueInflight.gen === queueGen;
 
 function applyOps(base: string[], ops: { id: string; add: boolean }[]) {
   let q = base;
@@ -167,27 +176,42 @@ function scheduleQueueSave() {
   }, 250);
 }
 
-async function flushQueue() {
-  if (queueInFlight || !queueDirty) return;
-  const st = useStore.getState();
-  const owner = st.me?.id;
+async function flushQueue(): Promise<void> {
+  const gen = queueGen;
+  if (!queueDirty || savingNow()) return; // 같은 세대 요청이 끝나면 다시 부른다
+  const owner = useStore.getState().me?.id;
   if (!owner) return;
+  const prev = queueInflight;
+  if (prev && prev.owner === owner) {
+    // 같은 계정의 이전 세션 요청이 아직 서버로 가는 중: 끝난 뒤 보낸다(도착 순서 보장)
+    useStore.setState((s) => ({ queueSync: { ...s.queueSync, status: "saving", message: null } }));
+    await prev.done;
+    if (gen !== queueGen) return;
+    return flushQueue();
+  }
   queueDirty = false;
-  queueInFlight = true;
+  let finish!: () => void;
+  const mine = { gen, owner, done: new Promise<void>((r) => (finish = r)) };
+  queueInflight = mine;
   useStore.setState((s) => ({ queueSync: { ...s.queueSync, status: "saving", message: null } }));
-  let saved: string[];
+  let saved: string[] | null = null;
+  let error: unknown = null;
   try {
-    saved = (await apiFetch<{ songIds: string[] }>("/api/me/queue", { method: "PUT", json: { songIds: st.queue } })).songIds;
+    saved = (await apiFetch<{ songIds: string[] }>("/api/me/queue", { method: "PUT", json: { songIds: useStore.getState().queue, ownerId: owner } })).songIds;
   } catch (e) {
-    queueInFlight = false;
-    if (useStore.getState().me?.id !== owner) return;
+    error = e;
+  } finally {
+    if (queueInflight === mine) queueInflight = null;
+    finish();
+  }
+  // 이전 세션의 응답: 현재 화면·상태를 바꾸지 않는다(현재 세대의 저장은 따로 진행된다)
+  if (gen !== queueGen || useStore.getState().me?.id !== owner) return;
+  if (saved === null) {
     // 화면 목록은 그대로 두되 저장되지 않았다고 알린다. 다시 시도하거나 되돌릴 수 있다
     queueDirty = true;
-    useStore.setState((s) => ({ queueSync: { ...s.queueSync, status: "error", message: queueErrorText(e) } }));
+    useStore.setState((s) => ({ queueSync: { ...s.queueSync, status: "error", message: queueErrorText(error) } }));
     return;
   }
-  queueInFlight = false;
-  if (useStore.getState().me?.id !== owner) return;
   if (queueDirty) {
     // 저장하는 동안 또 바뀌었다: 화면 목록(더 새 의도)을 유지하고 바로 이어서 저장
     useStore.setState((s) => ({ queueSync: { ...s.queueSync, saved } }));
@@ -313,7 +337,7 @@ export const useStore = create<State>()(
       },
       revertQueue: () => {
         const saved = get().queueSync.saved;
-        if (saved === null || queueInFlight) return;
+        if (saved === null || savingNow()) return;
         resetQueueSync();
         set({ queue: saved, queueSync: { status: "idle", message: null, saved } });
       },

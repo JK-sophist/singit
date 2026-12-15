@@ -1,0 +1,30 @@
+{
+  "writes": [
+    {
+      "account": "A",
+      "songIds": [
+        "song-A"
+      ]
+    },
+    {
+      "account": "B",
+      "songIds": [
+        "song-B"
+      ]
+    }
+  ],
+  "server": {
+    "A": [
+      "song-A"
+    ],
+    "B": [
+      "song-B"
+    ]
+  },
+  "screen": [
+    "song-B"
+  ],
+  "sync": "idle"
+}
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected

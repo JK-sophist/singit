@@ -57,7 +57,11 @@ export async function getQueue(viewer: SessionUser): Promise<string[]> {
   return rows.map((r) => r.songId);
 }
 
-export const queueSchema = z.object({ songIds: z.array(z.string().min(1).max(40)).max(100) });
+export const queueSchema = z.object({
+  songIds: z.array(z.string().min(1).max(40)).max(100),
+  /** 화면이 저장하려는 계정. 지금 세션의 회원과 다르면 409(계정을 바꾸는 사이 출발한 이전 계정의 저장이 새 계정을 덮지 않게, Codex 검증 V-01) */
+  ownerId: z.string().min(1).max(40).optional(),
+});
 
 /** 예약 목록 전체 교체(순서 포함). 공개 곡만 남긴다. */
 export async function setQueue(viewer: SessionUser, songIds: string[]): Promise<string[]> {

@@ -24,7 +24,7 @@
 | GET | `/api/me` | 회원 | MY 대시보드: 내 곡(비공개 포함)·커버·챌린지·증명·나에 대한 신고 |
 | PATCH | `/api/me/profile` | 회원 | `{name?, bio?}` |
 | GET/POST | `/api/me/notifications` | 회원 | 목록 / 읽음 처리 `{ids?}` |
-| GET/PUT | `/api/me/queue` | 회원 | 개인 예약 큐 / 전체 교체 `{songIds}`(공개 곡만, 최대 100, 순서 유지). 화면은 한 번에 PUT 하나만 보내고 실패하면 ‘저장되지 않음’ 안내·다시 시도·되돌리기를 보여 준다(P2-03) |
+| GET/PUT | `/api/me/queue` | 회원 | 개인 예약 큐 / 전체 교체 `{songIds, ownerId?}`(공개 곡만, 최대 100, 순서 유지). `ownerId`(화면이 저장하려는 계정)가 세션 회원과 다르면 409 `OWNER_MISMATCH`이고 목록을 바꾸지 않는다(계정 전환 사이 출발한 이전 계정의 저장 차단). 화면은 로그인 세션마다 한 번에 PUT 하나만 보내고(같은 계정이면 이전 세션 요청이 끝난 뒤), 이전 세션 응답은 무시하며 실패하면 ‘저장되지 않음’ 안내·다시 시도·되돌리기를 보여 준다(P2-03) |
 | GET | `/api/me/songs/[id]` | 회원(소유자) | 내 곡 관리: 곡·권리 기록·이 곡 관련 신고. 남의 비공개 곡 404, 남의 공개 곡 403 |
 | POST | `/api/me/proofs` | 회원(소유자) | `{songId}` → TEST 증명 기록(곡당 1개, 두 번째 409). 결제·외부 토큰 없음 |
 | GET | `/api/users/[handle]` | 공개 | 프로필: 공개 곡·유효 커버·챌린지 |
@@ -32,7 +32,7 @@
 ## 곡·음원
 | 메서드 | 경로 | 권한 | 설명 |
 |---|---|---|---|
-| GET | `/api/catalog` | 공개 | 홈·탐색 묶음(공개 곡, 유효 커버, 공개 챌린지). 마감 지난 open 챌린지는 이때 closed로 전이 |
+| GET | `/api/catalog` | 공개 | 홈 화면 캐시 묶음: 곡 **번호 오름차순 최대 1,000곡**(비로그인은 공개 곡만, 로그인하면 공개 곡 + 내 곡(비공개 포함)을 합쳐 1,000곡), 그 곡들의 유효·검토 중 커버, 볼 수 있는 챌린지. 마감 지난 open 챌린지는 이때 closed로 전이 |
 | GET | `/api/songs?q&genre&filter&status&number&cursor&limit` | 공개 | 검색: 제목·창작자·장르·대표 가사, 숫자는 곡 번호 접두(“100” → 100, 1000~1009, 10000~10099). `status`(또는 `filter`) = `recruiting`(커버 모집 중, 첫 커버 대기 포함) · `waiting-first`(모집 중 + 유효 커버 0) · `closed`(모집 마감). **모든 조건을 DB에서 적용한 뒤** 곡 번호 오름차순으로 `limit`(1~200, 기본 100)개. 응답 `{songs, covers, challenges, users, page: {nextCursor}}` — `nextCursor`가 있으면 `cursor=그 값`으로 다음 페이지 |
 | POST | `/api/songs` | 회원 | multipart 필드(JSON `meta` 없음): 파일 `audio`(필수)·`mr`(선택), 문자열 `title`·`genre`·`voice`·`bpm`(30~250 또는 빈 값)·`lyrics`·`lyricLine`·`origin`(`ai`·`original`·`licensed`)·`aiTool`·`aiPlan`(origin=ai면 필수)·`licenseNote`(licensed면 필수)·`coverOpen`(`"true"`/`"false"`)·`rightsAgree`(반드시 `"true"`). 파일 30MB, 형식 검증(확장자→MIME→매직바이트→ffprobe). 곡 번호 자동 부여, SHA-256·서버 UTC 시각 기록, 상태 권리 확인 대기(비공개). 동일 해시면 시스템 신고. 제한 20/시간 |
 | GET | `/api/songs/hash-check?sha256=` | 회원 | 등록 전 같은 파일 여부(비공개 곡 제목은 숨김) |
@@ -65,7 +65,7 @@
 |---|---|---|
 | GET | `/api/admin/overview` | 기본 통계(회원, 공개 곡, 권리 확인 대기, 최근 7일 등록, 커버, 참여 받는 챌린지, 처리할 신고, 게시중단 곡) |
 | GET | `/api/admin/reports` | 신고 대기열 |
-| POST | `/api/admin/reports/[id]` | `{action: review|takedown|dismiss|restore|uphold, reason}` → 신고 + `target`. 동시 처리는 대상 행 잠금으로 직렬화, 이미 바뀐 신고는 409 `STALE` |
+| POST | `/api/admin/reports/[id]` | `{action: review|takedown|dismiss|restore|uphold, reason}` → 신고 + `target`. 동시 처리는 대상 행 잠금으로 직렬화. 잠근 뒤 다시 읽은 신고 상태에서 그 처리가 허용되지 않으면(다른 처리가 먼저 끝난 경우 대부분) 409 `INVALID_TRANSITION`, 조건부 갱신이 0건이면 409 `STALE`(잠금 덕분에 정상 경로에서는 드묾) — 둘 다 “새로고침 후 다시”로 다룬다 |
 | GET | `/api/admin/songs?rights=` | 곡 목록(권리 상태 필터). 각 곡 `sanctions: {adminHidden, openTakedowns}` |
 | POST | `/api/admin/songs/[id]/rights` | `{to: confirmed|rejected, reason}` (rejected는 사유 2자 이상) |
 | POST | `/api/admin/songs/[id]/moderation` | `{to: active|taken-down, reason}` — **운영자 직접 숨김**을 켜고 끈다. 신고로 내려간 곡을 이것으로 풀 수 없다(409 `NO_CHANGE`). 응답 `moderation: {isPublic, blockers}` |
@@ -79,7 +79,7 @@
 |---|---|---|---|
 
 ## 오류 코드(주요)
-`BAD_REQUEST`·검증 실패(400, `fields` 포함) · `UNAUTHORIZED`(401) · `FORBIDDEN`·`CSRF`·`SUSPENDED`(403) · `NOT_FOUND`(404) · 409: `CONFLICT`(같은 영상 등) `EXISTS` `COVER_CLOSED` `SONG_NOT_PUBLIC` `CHALLENGE_CLOSED` `INVALID_TRANSITION` `NOT_SELECTED` `TAKEN_DOWN` `ALREADY_CONFIRMED` `NOT_APPEALABLE` `FINAL` `NO_CHANGE` `STALE` `SELF` · `LENGTH_REQUIRED`(411) · `TOO_LARGE`(413) · `UNSUPPORTED_MEDIA_TYPE`(415) · `RANGE`(416) · `RATE_LIMITED`(429) · `INTERNAL`(500)
+`BAD_REQUEST`·검증 실패(400, `fields` 포함) · `UNAUTHORIZED`(401) · `FORBIDDEN`·`CSRF`·`SUSPENDED`(403) · `NOT_FOUND`(404) · 409: `CONFLICT`(같은 영상 등) `EXISTS` `COVER_CLOSED` `SONG_NOT_PUBLIC` `CHALLENGE_CLOSED` `INVALID_TRANSITION` `NOT_SELECTED` `TAKEN_DOWN` `ALREADY_CONFIRMED` `NOT_APPEALABLE` `FINAL` `NO_CHANGE` `STALE` `SELF` `OWNER_MISMATCH` `TERMS_CHANGED` · `LENGTH_REQUIRED`(411) · `TOO_LARGE`(413) · `UNSUPPORTED_MEDIA_TYPE`(415) · `RANGE`(416) · `RATE_LIMITED`(429) · `INTERNAL`(500)
 
 ## 실행 가능한 예시 (검사용 서버 기준, `tests/api/contract-examples.spec.ts`가 같은 요청을 보낸다)
 ```bash

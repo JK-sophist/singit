@@ -32,7 +32,7 @@
 - 서버 규칙은 `src/server/services/*`, 화면과 같은 판단은 `src/lib/domain.ts`를 서버도 import해 재사용한다. 스토어는 API 캐시이고 목록에서 빠진 곡은 `unavailable`.
 - DB 시각은 `timestamp(3)`에 UTC. `pg`로 직접 쓸 때 JS Date를 넘기면 로컬(KST)로 저장된다 → UTC 문자열 + `::timestamp`.
 - 게시물 공개 상태(`Song.moderationStatus`, `Cover.status`)는 제재 원인에서 계산한 파생 값이다. 직접 update하지 말고 `services/moderation.ts`의 `recomputeSong`/`recomputeCover`를 같은 트랜잭션에서 호출한다(신고 하나 처리로 다른 제재를 지우면 안 됨, 검수 P2-01).
-- 예약 저장은 `store.ts`의 `flushQueue`만 쓴다(PUT 하나씩, 실패를 `queueSync`로 표시). `.catch(() => undefined)`로 저장 실패를 삼키지 않는다.
+- 예약 저장은 `store.ts`의 `flushQueue`만 쓴다(로그인 세션 세대별 PUT 하나씩, `ownerId` 포함, 실패를 `queueSync`로 표시). 계정이 바뀌면 `resetQueueSync`로 세대를 올린다. `.catch(() => undefined)`로 저장 실패를 삼키지 않는다.
 - E2E 서버(3100)는 검사용 DB `singit_test`·`var/uploads-test`를 쓰고 시작 시 비운다. 보존할 데이터가 있으면 `TEST_DATABASE_URL`(`singit_…_test`)·`TEST_STORAGE_DIR`(`var/uploads-…-test`)로 다른 검사 DB를 쓴다(`docs/INSTALLATION.md`). `singit_test`에는 Codex Phase 2 검수 증거가 있다(백업 `var/backups/`). 상태를 바꾸는 테스트는 `tests/support/api.ts`로 자기 데이터를 만든다. Playwright를 직접 돌리기 전 `SINGIT_DIST_DIR=.next-test npm run build`.
 
 ## 명령

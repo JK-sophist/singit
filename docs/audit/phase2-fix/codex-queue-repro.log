@@ -1,0 +1,21 @@
+{
+  "writes": [
+    {
+      "account": "A",
+      "songIds": [
+        "song-A"
+      ]
+    }
+  ],
+  "server": {
+    "A": [
+      "song-A"
+    ],
+    "B": []
+  },
+  "screen": [
+    "song-B"
+  ],
+  "sync": "idle"
+}
+REPRODUCED: B's new queue is unsaved with idle status after A finishes.

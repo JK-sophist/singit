@@ -126,3 +126,7 @@
 - 결과: 종료코드 0, **208 passed**(unit 61 · api 34 · mobile-390 82 · pc-1440 31), 실패·건너뜀 0
 - 새 회귀: `tests/api/phase2-fixes.spec.ts`(P2-01·02·04·05), `tests/api/contract-examples.spec.ts`(API 문서 예시), `tests/e2e/phase2-fixes.spec.ts`(P2-01~04 화면)
 - 자세한 내용·수정 전 재현·캡처: `docs/audit/CLAUDE_PHASE2_FIX_REPORT.md`
+
+## Codex 수정 검증(V-01~03) 대응 후 (2026-12-15)
+- `source .run/p2fix-env.sh && bash scripts/test.sh` 종료코드 0, **214 passed**(unit 66 · api 35 · mobile-390 82 · pc-1440 31), BUILD_ID `BLGer3LvSjPOIYLB3sJ4j`
+- 새 회귀: `tests/unit/queue-sync.spec.ts`(계정 전환·재로그인 저장 동기화 5개), `phase2-fixes` API `OWNER_MISMATCH`, E2E 계정 전환 강화. 자세한 내용 `docs/audit/CLAUDE_PHASE2_VERIFICATION_FIX_REPORT.md`

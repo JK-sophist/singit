@@ -355,3 +355,17 @@ test.describe("P2-05 운영 처리 사유 계약", () => {
     expect((await dbQuery<{ rightsStatus: string }>(`SELECT "rightsStatus" FROM "Song" WHERE id = $1`, [s.id]))[0].rightsStatus).toBe("pending");
   });
 });
+
+test.describe("P2-03 예약 저장 계정 확인(Codex 검증 V-01)", () => {
+  test("PUT의 ownerId가 세션 회원과 다르면 409 OWNER_MISMATCH이고 목록이 바뀌지 않는다. 같으면(또는 없으면) 저장된다", async () => {
+    const a = await newUser("예약A");
+    const b = await newUser("예약B");
+    await b.api.post("/api/me/queue", { songIds: ["s1008"] }, "PUT");
+    const res = await b.api.ctx.put("/api/me/queue", { data: { songIds: ["s1005"], ownerId: a.id }, headers: { "x-csrf-token": b.api.csrf } });
+    expect(res.status()).toBe(409);
+    expect((await res.json()).error.code).toBe("OWNER_MISMATCH");
+    expect((await b.api.get<{ songIds: string[] }>("/api/me/queue")).songIds).toEqual(["s1008"]);
+    expect((await b.api.post<{ songIds: string[] }>("/api/me/queue", { songIds: ["s1005", "s1008"], ownerId: b.id }, "PUT")).songIds).toEqual(["s1005", "s1008"]);
+    expect((await b.api.post<{ songIds: string[] }>("/api/me/queue", { songIds: ["s1009"] }, "PUT")).songIds).toEqual(["s1009"]);
+  });
+});

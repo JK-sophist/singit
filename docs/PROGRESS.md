@@ -71,6 +71,7 @@
 - [x] P2-04 탐색 조건을 DB에서 적용 후 페이지, 커서·더 보기, 번호 입력 서버 조회
 - [x] P2-05 운영 처리 사유 계약(2자 이상) 화면·API 통일
 - [x] P2-06 문서 정합(이 파일, PRODUCT_SPEC·USER_FLOW·STORYBOARD·API·DATABASE·DECISIONS·INSTALLATION)
+- [x] Codex 수정 검증(`CODEX_PHASE2_FIX_VERIFICATION.md`) 대응: V-01 계정 전환 중 예약 저장 누락 수정(세션 세대·`ownerId` 409), V-02·V-03 문서 정정. `test.sh` 214 passed (`docs/audit/CLAUDE_PHASE2_VERIFICATION_FIX_REPORT.md`)
 
 ## Phase 3 (별도 승인 후)
 보안·접근성(axe)·회귀·통합 테스트, 실기기 검증, 실증 배포 준비. 유료 증명은 공급자·법률 검토 후 별도 승인. 보상 중개는 계속 제외.
@@ -79,7 +80,7 @@
 - ~~로그인·운영자·알림은 시연 동작, 데이터는 localStorage에만~~ → Phase 1 기준 기록. Phase 2부터 서버 인증·권한·알림·DB 저장. localStorage에는 비로그인 예약·선택 곡·필터만 남는다.
 - 알림은 화면 안 알림만(이메일·푸시 발송 없음). 이메일 인증·비밀번호 재설정 없음.
 - 동의 기록 도입 전 커버(시연 데이터 포함)는 동의 시각을 알 수 없다(legacy-unknown).
-- 홈 선곡기 목록은 최근 공개 곡 최대 1,000곡(번호 입력·탐색으로 그 밖의 곡 접근).
+- 홈 선곡기 목록은 곡 번호 오름차순 첫 1,000곡(로그인 시 내 비공개 곡 포함). 번호가 큰 곡은 번호 입력·탐색으로 접근.
 - 실행 중인 `0.0.0.0:3000`(Phase 1 빌드)·`127.0.0.1:3001`(Phase 1 재검수 빌드)은 Phase 2 코드를 제공하지 않는다. 확인은 `/api/health`의 `buildId`(3000·3001은 이 경로가 없을 수 있음).
 - 파일 선택 버튼 문구는 브라우저 언어를 따른다(영문 캡처는 헤드리스 기본 로캘 때문).
 - 실기기 iOS/Android, Firefox/WebKit 미검증.

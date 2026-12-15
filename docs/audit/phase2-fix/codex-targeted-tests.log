@@ -1,0 +1,126 @@
+[db] 검사용 DB singit_codexverify_test 생성
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.prisma.
+Datasource "db": PostgreSQL database "singit_codexverify_test", schema "public" at "127.0.0.1:55432"
+
+5 migrations found in prisma/migrations
+
+Applying migration `20261214135135_init`
+Applying migration `20261214135612_song_audio_optional`
+Applying migration `20261214140836_cover_video_key`
+Applying migration `20261215010000_moderation_sources`
+Applying migration `20261215010100_cover_consent`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261214135135_init/
+    └─ migration.sql
+  └─ 20261214135612_song_audio_optional/
+    └─ migration.sql
+  └─ 20261214140836_cover_video_key/
+    └─ migration.sql
+  └─ 20261215010000_moderation_sources/
+    └─ migration.sql
+  └─ 20261215010100_cover_consent/
+    └─ migration.sql
+
+All migrations have been successfully applied.
+[WebServer] (node:1926283) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+[WebServer] (node:1926296) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+[WebServer] ⚠ Warning: Next.js ignored package-lock.json in /home/huhjk because it is outside the current Git repository (/home/huhjk/inven/project/singit).
+[WebServer]  To use this directory, set `outputFileTracingRoot` in your Next.js config.
+[WebServer] 
+
+[test-db] 시연 데이터 입력: 사용자 9, 곡 12, 커버 19, 챌린지 5
+
+Running 25 tests using 10 workers
+
+(node:1926558) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+(node:1926521) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+(node:1926546) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+(node:1926522) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+(node:1926534) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+(node:1926552) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+(node:1926569) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+(node:1926520) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+(node:1926528) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+(node:1926540) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/25] [api] › tests/api/phase2-fixes.spec.ts:87:3 › P2-01 게시물의 모든 제재 사유를 반영 › 권리 미확인 곡은 신고 제재가 모두 해소돼도 공개되지 않는다
+[2/25] [api] › tests/api/phase2-fixes.spec.ts:141:3 › P2-01 게시물의 모든 제재 사유를 반영 › 운영자 직접 숨김은 신고의 소명 수용으로 풀리지 않는다
+[3/25] [api] › tests/api/phase2-fixes.spec.ts:267:3 › P2-04 조건을 모두 적용한 뒤 페이지 제한 › 같은 검색어 A(커버 있음)·B(첫 커버 대기): waiting-first&limit=1이 B, 모집 중·커서도 정의대로
+[4/25] [api] › tests/api/contract-examples.spec.ts:9:1 › 곡 등록 multipart 필드·챌린지 deadlineDate·커버 agree·예약 최대 100이 문서와 같다
+[5/25] [api] › tests/api/phase2-fixes.spec.ts:211:3 › P2-02 커버 조건 동의 서버 강제·기록 › agree 누락·false·문자열 "true"·1은 400이고 커버·알림·감사 로그가 생기지 않는다. true만 등록되고 동의 기록이 남는다
+[6/25] [api] › tests/api/phase2-fixes.spec.ts:164:3 › P2-01 게시물의 모든 제재 사유를 반영 › 동시 처리: 복구·복구, 복구·중단을 동시에 보내도 제재·게시물·알림·감사 로그가 일치한다
+[7/25] [api] › tests/api/phase2-fixes.spec.ts:293:3 › P2-04 조건을 모두 적용한 뒤 페이지 제한 › 200개 경계: limit=200 뒤의 곡도 커서로 닿는다
+[8/25] [api] › tests/api/phase2-fixes.spec.ts:102:3 › P2-01 게시물의 모든 제재 사유를 반영 › 커버: 검토 중 두 건 중 하나 기각해도 검토 표시·목소리 수 제외 유지 / 게시중단 두 건 중 하나 복구해도 내림 유지
+[9/25] [api] › tests/api/phase2-fixes.spec.ts:52:3 › P2-01 게시물의 모든 제재 사유를 반영 › 곡: A·B 게시중단 → A만 소명 수용 → B가 남아 비공개(상세·목록·검색·음원) → B까지 해소 후에만 공개
+[10/25] [api] › tests/api/phase2-fixes.spec.ts:252:3 › P2-02 커버 조건 동의 서버 강제·기록 › 동의 기록 도입 전 커버(시연 데이터)는 legacy-unknown이고 동의 시각을 꾸며 넣지 않는다
+[11/25] [api] › tests/api/phase2-fixes.spec.ts:309:3 › P2-05 운영 처리 사유 계약 › 게시중단·기각·소명 수용·소명 기각은 사유 누락·공백이면 400, 상태·기록 그대로. 검토 시작은 사유 없이 가능
+[12/25] [api] › tests/api/phase2-fixes.spec.ts:349:3 › P2-05 운영 처리 사유 계약 › 권리 보완 요청도 사유 2자 이상
+(node:1926792) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+(node:1926802) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[13/25] [mobile-390] › tests/e2e/phase2-fixes.spec.ts:46:5 › P2-03 예약 저장 실패를 숨기지 않는다 › 저장된 2곡 + 세 번째 예약 → PUT 네트워크 오류 → 저장 안 됨 안내 → 다시 시도 → 새 브라우저에서도 3곡
+[14/25] [mobile-390] › tests/e2e/phase2-fixes.spec.ts:46:5 › P2-03 예약 저장 실패를 숨기지 않는다 › 저장된 2곡 + 세 번째 예약 → PUT 401 → 저장 안 됨 안내 → 다시 시도 → 새 브라우저에서도 3곡
+(node:1926813) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[15/25] [mobile-390] › tests/e2e/phase2-fixes.spec.ts:46:5 › P2-03 예약 저장 실패를 숨기지 않는다 › 저장된 2곡 + 세 번째 예약 → PUT 429 → 저장 안 됨 안내 → 다시 시도 → 새 브라우저에서도 3곡
+(node:1926943) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+(node:1926851) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[16/25] [mobile-390] › tests/e2e/phase2-fixes.spec.ts:74:3 › P2-03 예약 저장 실패를 숨기지 않는다 › 되돌리기: 저장 실패한 변경을 버리고 서버에 저장된 목록으로 돌아간다
+[17/25] [mobile-390] › tests/e2e/phase2-fixes.spec.ts:46:5 › P2-03 예약 저장 실패를 숨기지 않는다 › 저장된 2곡 + 세 번째 예약 → PUT 500 → 저장 안 됨 안내 → 다시 시도 → 새 브라우저에서도 3곡
+(node:1927191) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+(node:1927205) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[18/25] [mobile-390] › tests/e2e/phase2-fixes.spec.ts:87:3 › P2-03 예약 저장 실패를 숨기지 않는다 › 빠른 추가·삭제: 저장 요청은 한 번에 하나, 늦은 응답이 최신 의도를 덮지 않는다
+[19/25] [mobile-390] › tests/e2e/phase2-fixes.spec.ts:119:3 › P2-03 예약 저장 실패를 숨기지 않는다 › 서버 목록을 불러오는 중에 누른 예약은 불러온 목록 위에 적용되어 저장된다(덮어쓰지 않음)
+(node:1927648) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[20/25] [mobile-390] › tests/e2e/phase2-fixes.spec.ts:133:3 › P2-03 예약 저장 실패를 숨기지 않는다 › 처음 불러오기 실패를 빈 예약으로 여기지 않는다: 그 상태로는 덮어쓰지 않고, 다시 불러오면 저장된 목록
+[21/25] [mobile-390] › tests/e2e/phase2-fixes.spec.ts:154:3 › P2-03 예약 저장 실패를 숨기지 않는다 › 저장 중 로그아웃 후 다른 계정으로 로그인: 이전 계정의 늦은 응답이 새 계정 화면을 바꾸지 않는다
+[22/25] [mobile-390] › tests/e2e/phase2-fixes.spec.ts:185:3 › P2-01 남은 제재 안내(화면) › A만 소명 수용: 운영자에게 '아직 비공개', 창작자에게 남은 신고와 소명 창, 비회원은 볼 수 없음
+[23/25] [mobile-390] › tests/e2e/phase2-fixes.spec.ts:249:3 › P2-04 탐색 페이지 경계(화면) › 조건에 맞는 곡이 120개면 50개씩 '더 보기'로 끝까지 닿고, 빈 상태는 정말 없을 때만
+[24/25] [mobile-390] › tests/e2e/phase2-fixes.spec.ts:268:3 › P2-04 탐색 페이지 경계(화면) › 홈 목록(화면 캐시)에 없는 번호도 번호 입력으로 서버에서 찾는다
+(node:1927874) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[25/25] [mobile-390] › tests/e2e/phase2-fixes.spec.ts:223:3 › P2-02 커버 동의(화면) › 미동의 제출은 요청을 보내지 않고 막는다, 동의 후 제출하면 서버에 동의 기록이 남는다
+  25 passed (26.0s)

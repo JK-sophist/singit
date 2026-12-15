@@ -151,33 +151,54 @@ test.describe("P2-03 예약 저장 실패를 숨기지 않는다", () => {
     await expect(v(page.getByTestId("open-queue"))).toHaveText("예약 2곡");
   });
 
-  test("저장 중 로그아웃 후 다른 계정으로 로그인: 이전 계정의 늦은 응답이 새 계정 화면을 바꾸지 않는다", async ({ page, expectFailure }) => {
-    expectFailure(QUEUE);
+  test("저장 중 로그아웃 후 다른 계정으로 로그인: B가 새로 예약하면 A 요청이 끝나기 전에도 저장되고, A의 늦은 응답은 B 화면을 바꾸지 않는다", async ({ page, expectFailure }) => {
+    // Codex 검증 V-01: 페이지를 다시 불러오지 않고(같은 JS 상태) 계정을 바꾼 뒤 B가 새 예약을 만든다
+    expectFailure(QUEUE); // A의 늦은 저장 요청은 거부된다(세션이 끝났으면 401, B 세션으로 도착하면 409 OWNER_MISMATCH)
     const a = await userWithQueue(["s1005"]);
     const b = await userWithQueue(["s1008", "s1009"]);
     await loginAs(page, a);
     let release!: () => void;
     const held = new Promise<void>((res) => (release = res));
+    let puts = 0;
     await page.route("**/api/me/queue", async (route) => {
       if (route.request().method() !== "PUT") return route.continue();
-      await held;
+      puts += 1;
+      if (puts === 1) await held; // A의 첫 저장만 붙잡는다
       await route.continue().catch(() => undefined);
     });
     await gotoLoaded(page, "/songs/s1008");
     await v(page.getByRole("button", { name: "예약하기" })).click();
-    await page.waitForTimeout(500); // 저장 요청이 나간 상태
+    await expect.poll(() => puts).toBe(1); // A 저장 요청이 나가 붙잡힌 상태
     await v(page.getByRole("link", { name: "MY" })).click();
     await v(page.getByTestId("logout")).click();
-    await page.goto("/login");
+    // 로그아웃 처리(세션 삭제 → 상태 초기화 → 홈으로 이동)가 끝난 뒤 다음 조작
+    await expect(page).toHaveURL(/\/$/);
+    const loginLink = v(page.getByRole("link", { name: "로그인", exact: true }));
+    await expect(loginLink).toBeVisible();
+    await loginLink.click(); // 상단 로그인 링크: 화면 안 이동(새로고침 없음)
+    await expect(page).toHaveURL(/\/login$/);
     await v(page.getByTestId("auth-email")).fill(b.email);
     await v(page.getByTestId("auth-password")).fill(b.password);
+    const bLoaded = page.waitForResponse((r) => QUEUE.test(r.url()) && r.request().method() === "GET");
     await v(page.getByTestId("auth-submit")).click();
-    await expect(v(page.getByTestId("auth-submit"))).toHaveCount(0);
-    release(); // A의 저장 요청을 이제 서버로 보낸다(A의 세션은 이미 끝남)
-    await page.goto("/");
+    await bLoaded;
+    await expect(page).toHaveURL(/\/my$/); // 로그인 기본 이동
+    await v(page.getByRole("link", { name: "홈", exact: true })).click(); // 화면 안 이동
     await expect(v(page.getByTestId("open-queue"))).toHaveText("예약 2곡");
+    // B가 새 곡을 예약: A 요청이 아직 붙잡혀 있어도 B 저장이 나가야 한다
+    await v(page.getByTestId("song-row-1007")).click();
+    await v(page.getByRole("button", { name: "첫눈 예보 예약", exact: true })).click();
+    await expect.poll(() => savedQueue(b), { timeout: 5_000 }).toEqual(["s1008", "s1009", "s1007"]);
+    await expect(v(page.getByTestId("open-queue"))).toHaveText("예약 3곡");
+    release(); // 이제 A의 저장 요청이 서버로 간다(A 세션은 이미 끝남)
+    await expect.poll(() => puts).toBe(2);
+    await page.waitForTimeout(500);
+    await expect(v(page.getByTestId("open-queue"))).toHaveText("예약 3곡");
     await expect(v(page.getByTestId("queue-sync-dock"))).toHaveCount(0);
-    expect(await savedQueue(b)).toEqual(["s1008", "s1009"]);
+    expect(await savedQueue(b)).toEqual(["s1008", "s1009", "s1007"]);
+    // A의 API 세션은 브라우저 로그아웃으로 끝났으므로 DB에서 직접 확인: 늦은 요청이 B 목록을 A에 쓰거나 A를 바꾸지 않았다
+    const aRows = await dbQuery<{ songId: string }>(`SELECT "songId" FROM "QueueItem" WHERE "userId" = $1 ORDER BY position`, [a.id]);
+    expect(aRows.map((r) => r.songId)).toEqual(["s1005"]);
   });
 });
 
