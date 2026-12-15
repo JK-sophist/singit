@@ -59,7 +59,7 @@ export async function getChallengeBundle(id: string, viewer: SessionUser | null)
   if (!canSeeSong(c.song, viewer) && !isOwner) throw notFound("찾을 수 없는 챌린지예요.");
   const covers = await db().cover.findMany({ where: { songId: c.songId, status: { not: "removed" } }, orderBy: { createdAt: "asc" } });
   const users = await usersByIds([c.ownerId, c.song.creatorId, ...covers.map((x) => x.singerId)]);
-  return { challenge: await challengeDto(c), covers: covers.map(toCover), users };
+  return { challenge: await challengeDto(c), covers: covers.map((c) => toCover(c)), users };
 }
 
 export async function createChallenge(viewer: SessionUser, input: z.infer<typeof createChallengeSchema>) {

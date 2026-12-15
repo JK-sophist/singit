@@ -69,6 +69,8 @@ export interface Song {
   createdAt: string;
   /** 같은 해시 파일이 먼저 등록돼 있음(내부 경고, 권리 판정 아님). 소유자·운영자에게만 내려간다 */
   duplicateWarning?: boolean;
+  /** 소유자·운영자에게만: 게시 제재 원인(검수 P2-01). 최종 상태 moderationStatus는 이 원인들의 합 */
+  sanctions?: { adminHidden: boolean; openTakedowns: number };
 }
 
 export type CoverStatus = "valid" | "reported" | "removed";
@@ -87,6 +89,14 @@ export interface Cover {
   challengeId?: string;
   /** fixture: 시연 데이터의 가상 주소(열지 않음) | user: 사용자가 입력하고 서버 형식 검증을 통과한 주소 */
   source: "fixture" | "user";
+  /** 가창자 본인·운영자에게만: 운영자 직접 내림 여부와 커버 조건 동의 기록(검수 P2-01·02) */
+  record?: {
+    adminRemoved: boolean;
+    /** agreed: 등록 때 서버가 동의를 확인함 · legacy-unknown: 동의 기록 도입 전 데이터(동의 여부 모름) */
+    consent: "agreed" | "legacy-unknown";
+    consentAt: string | null;
+    consentTerms: string | null;
+  };
 }
 
 export type ChallengeStatus = "draft" | "open" | "closed" | "selected" | "cancelled";

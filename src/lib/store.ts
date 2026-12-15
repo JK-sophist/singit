@@ -8,7 +8,7 @@
  */
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { apiFetch } from "./api";
+import { ApiClientError, apiFetch } from "./api";
 import { isAcceptingEntries, isPublic, type FilterKey } from "./domain";
 import type { Challenge, Cover, Me, Notice, Song, User } from "./types";
 
@@ -51,6 +51,8 @@ interface State {
   selectedSongId: string;
   filter: FilterKey;
   queue: string[];
+  /** 로그인 사용자의 예약 목록 서버 저장 상태. 실패를 숨기지 않는다(검수 P2-03) */
+  queueSync: QueueSync;
   player: PlayerState;
   numberPadOpen: boolean;
   queueOpen: boolean;
@@ -64,11 +66,39 @@ interface State {
   setFilter: (f: FilterKey) => void;
   toggleQueue: (id: string) => void;
   removeFromQueue: (id: string) => void;
+  /** 저장에 실패한 예약 목록을 다시 저장한다 */
+  retryQueueSave: () => void;
+  /** 저장하지 못한 변경을 버리고 서버에 저장된 목록으로 되돌린다 */
+  revertQueue: () => void;
+  /** 예약 목록을 서버에서 다시 불러온다(처음 불러오기 실패 시) */
+  reloadQueue: () => Promise<void>;
   setPlayer: (p: Partial<PlayerState>) => void;
   openNumberPad: (v: boolean) => void;
   openQueue: (v: boolean) => void;
   setNotices: (n: Notice[]) => void;
   markNoticesRead: (ids: string[]) => Promise<void>;
+}
+
+export interface QueueSync {
+  /**
+   * loading: 로그인 직후 서버 목록을 불러오는 중(이때 누른 예약은 불러온 목록 위에 다시 적용) · idle: 서버와 같음 · saving: 저장 중
+   * · error: 저장 실패(화면 목록은 아직 저장되지 않음) · load-error: 서버 목록을 불러오지 못함
+   */
+  status: "loading" | "idle" | "saving" | "error" | "load-error";
+  message: string | null;
+  /** 서버가 마지막으로 확정한 목록. 모르면 null */
+  saved: string[] | null;
+}
+
+const QUEUE_IDLE: QueueSync = { status: "idle", message: null, saved: null };
+const QUEUE_LOADING: QueueSync = { status: "loading", message: null, saved: null };
+
+function queueErrorText(e: unknown): string {
+  const status = e instanceof ApiClientError ? e.status : 0;
+  if (status === 0) return "예약을 저장하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.";
+  if (status === 401) return "로그인이 끝나 예약을 저장하지 못했어요. 다시 로그인한 뒤 시도해 주세요.";
+  if (status === 429) return "요청이 많아 예약을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.";
+  return "서버 문제로 예약을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.";
 }
 
 const upsert = <T extends { id: string }>(list: T[], items: T[] | undefined): T[] => {
@@ -102,14 +132,69 @@ const QUEUE_LIMIT = 100;
 let mergeSeq = 0;
 const touched = new Map<string, number>();
 
-let queueSave: ReturnType<typeof setTimeout> | null = null;
-function saveQueue(queue: string[]) {
-  if (queueSave) clearTimeout(queueSave);
-  queueSave = setTimeout(() => {
-    void apiFetch<{ songIds: string[] }>("/api/me/queue", { method: "PUT", json: { songIds: queue } })
-      .then((r) => useStore.setState({ queue: r.songIds }))
-      .catch(() => undefined);
+/*
+ * 예약 목록 저장: 한 번에 PUT 하나만 보낸다. 저장 중에 또 바뀌면 끝난 뒤 최신 목록을 다시 보낸다.
+ * 그래서 늦게 도착한 응답이 더 새 의도를 덮지 않는다. 계정이 바뀌면(로그아웃·다른 계정) 이전 응답은 버린다.
+ */
+let queueTimer: ReturnType<typeof setTimeout> | null = null;
+let queueInFlight = false;
+let queueDirty = false;
+/** 서버 목록을 불러오기 전에 누른 예약·삭제(불러온 뒤 순서대로 다시 적용한다) */
+let pendingOps: { id: string; add: boolean }[] = [];
+
+function resetQueueSync() {
+  if (queueTimer) clearTimeout(queueTimer);
+  queueTimer = null;
+  queueDirty = false;
+  pendingOps = [];
+}
+
+function applyOps(base: string[], ops: { id: string; add: boolean }[]) {
+  let q = base;
+  for (const op of ops) {
+    q = q.filter((x) => x !== op.id);
+    if (op.add) q = [...q, op.id];
+  }
+  return q.slice(-QUEUE_LIMIT);
+}
+
+function scheduleQueueSave() {
+  queueDirty = true;
+  if (queueTimer) clearTimeout(queueTimer);
+  queueTimer = setTimeout(() => {
+    queueTimer = null;
+    void flushQueue();
   }, 250);
+}
+
+async function flushQueue() {
+  if (queueInFlight || !queueDirty) return;
+  const st = useStore.getState();
+  const owner = st.me?.id;
+  if (!owner) return;
+  queueDirty = false;
+  queueInFlight = true;
+  useStore.setState((s) => ({ queueSync: { ...s.queueSync, status: "saving", message: null } }));
+  let saved: string[];
+  try {
+    saved = (await apiFetch<{ songIds: string[] }>("/api/me/queue", { method: "PUT", json: { songIds: st.queue } })).songIds;
+  } catch (e) {
+    queueInFlight = false;
+    if (useStore.getState().me?.id !== owner) return;
+    // 화면 목록은 그대로 두되 저장되지 않았다고 알린다. 다시 시도하거나 되돌릴 수 있다
+    queueDirty = true;
+    useStore.setState((s) => ({ queueSync: { ...s.queueSync, status: "error", message: queueErrorText(e) } }));
+    return;
+  }
+  queueInFlight = false;
+  if (useStore.getState().me?.id !== owner) return;
+  if (queueDirty) {
+    // 저장하는 동안 또 바뀌었다: 화면 목록(더 새 의도)을 유지하고 바로 이어서 저장
+    useStore.setState((s) => ({ queueSync: { ...s.queueSync, saved } }));
+    if (!queueTimer) void flushQueue();
+    return;
+  }
+  useStore.setState({ queue: saved, queueSync: { status: "idle", message: null, saved } });
 }
 
 export const useStore = create<State>()(
@@ -127,6 +212,7 @@ export const useStore = create<State>()(
       selectedSongId: "",
       filter: "waiting-first",
       queue: [],
+      queueSync: QUEUE_IDLE,
       player: { songId: null, mode: "original", status: "idle", error: null, errorDetail: null, position: 0, duration: 0 },
       numberPadOpen: false,
       queueOpen: false,
@@ -134,11 +220,15 @@ export const useStore = create<State>()(
       boot: async () => {
         try {
           const { user, demoMode } = await apiFetch<{ user: Me | null; csrfToken: string; demoMode: boolean }>("/api/auth/me");
-          set({ me: user, demoMode });
+          // 로그인 상태면 서버 예약 목록을 받기 전까지 'loading': 그 사이 누른 예약을 빈 목록 기준으로 저장해 덮어쓰지 않는다
+          resetQueueSync();
+          set({ me: user, demoMode, queueSync: user ? QUEUE_LOADING : QUEUE_IDLE });
           await get().refreshCatalog();
           if (user) await loadPrivate(user);
           set({ hydrated: true, loadError: null });
         } catch {
+          // 예약 목록도 받지 못했으면 '불러오지 못함'으로 둔다(빈 목록으로 저장하지 않음)
+          if (get().queueSync.status === "loading") set({ queueSync: { status: "load-error", message: "예약 목록을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요.", saved: null } });
           set({ hydrated: true, loadError: "곡 목록을 불러오지 못했어요. 네트워크 연결을 확인하고 새로고침해 주세요." });
         }
       },
@@ -187,7 +277,8 @@ export const useStore = create<State>()(
 
       setMe: async (me) => {
         const guestQueue = get().queue;
-        set({ me, notices: [], ...(me ? {} : { queue: [] }) });
+        resetQueueSync();
+        set({ me, notices: [], queueSync: me ? QUEUE_LOADING : QUEUE_IDLE, ...(me ? {} : { queue: [] }) });
         await get().refreshCatalog().catch(() => undefined);
         if (me) await loadPrivate(me, guestQueue);
       },
@@ -195,15 +286,42 @@ export const useStore = create<State>()(
       selectSong: (id) => set({ selectedSongId: id }),
       setFilter: (filter) => set({ filter }),
       toggleQueue: (id) => {
+        if (get().me && get().queueSync.status === "load-error") {
+          // 서버 목록을 모르는 채로 저장하면 기존 예약을 덮어쓴다
+          set((s) => ({ queueSync: { ...s.queueSync, message: "예약 목록을 아직 불러오지 못했어요. 다시 불러온 뒤 예약해 주세요." }}));
+          return;
+        }
         const cur = get().queue;
-        const next = cur.includes(id) ? cur.filter((q) => q !== id) : [...cur, id].slice(-QUEUE_LIMIT);
+        const add = !cur.includes(id);
+        const next = add ? [...cur, id].slice(-QUEUE_LIMIT) : cur.filter((q) => q !== id);
         set({ queue: next });
-        if (get().me) saveQueue(next);
+        if (!get().me) return;
+        if (get().queueSync.status === "loading") pendingOps.push({ id, add });
+        else scheduleQueueSave();
       },
       removeFromQueue: (id) => {
-        const next = get().queue.filter((q) => q !== id);
-        set({ queue: next });
-        if (get().me) saveQueue(next);
+        if (get().me && get().queueSync.status === "load-error") return;
+        set({ queue: get().queue.filter((q) => q !== id) });
+        if (!get().me) return;
+        if (get().queueSync.status === "loading") pendingOps.push({ id, add: false });
+        else scheduleQueueSave();
+      },
+      retryQueueSave: () => {
+        if (!get().me) return;
+        queueDirty = true;
+        void flushQueue();
+      },
+      revertQueue: () => {
+        const saved = get().queueSync.saved;
+        if (saved === null || queueInFlight) return;
+        resetQueueSync();
+        set({ queue: saved, queueSync: { status: "idle", message: null, saved } });
+      },
+      reloadQueue: async () => {
+        const me = get().me;
+        if (!me) return;
+        set((s) => ({ queueSync: { ...s.queueSync, status: "loading", message: null } }));
+        await loadPrivate(me);
       },
       setPlayer: (p) => set((s) => ({ player: { ...s.player, ...p } })),
       openNumberPad: (numberPadOpen) => set({ numberPadOpen }),
@@ -235,18 +353,35 @@ export const useStore = create<State>()(
   ),
 );
 
-/** 로그인 사용자의 예약 목록·알림. 로그인 전에 담아 둔 예약 목록은 서버 목록이 비어 있으면 옮긴다. */
+/** 로그인 사용자의 예약 목록·알림. 로그인 전에 담아 둔 예약 목록은 서버 목록이 비어 있으면 옮긴다.
+ *  서버 목록을 불러오지 못하면 빈 목록으로 여기지 않고 load-error로 둔다(그 상태로 저장하면 기존 예약을 덮어씀). */
 async function loadPrivate(me: Me, guestQueue: string[] = []) {
   const [q, notices] = await Promise.all([
-    apiFetch<{ songIds: string[] }>("/api/me/queue").catch(() => ({ songIds: [] as string[] })),
-    apiFetch<Notice[]>("/api/me/notifications").catch(() => [] as Notice[]),
+    apiFetch<{ songIds: string[] }>("/api/me/queue").catch(() => null),
+    apiFetch<Notice[]>("/api/me/notifications").catch(() => null),
   ]);
   if (useStore.getState().me?.id !== me.id) return;
-  let queue = q.songIds;
-  if (queue.length === 0 && guestQueue.length > 0) {
-    queue = (await apiFetch<{ songIds: string[] }>("/api/me/queue", { method: "PUT", json: { songIds: guestQueue } }).catch(() => ({ songIds: [] }))).songIds;
+  if (notices) useStore.setState({ notices });
+  if (!q) {
+    useStore.setState({ queueSync: { status: "load-error", message: "예약 목록을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요.", saved: null } });
+    return;
   }
-  useStore.setState({ queue, notices });
+  const ops = pendingOps;
+  resetQueueSync();
+  useStore.setState({ queue: q.songIds, queueSync: { status: "idle", message: null, saved: q.songIds } });
+  if (ops.length > 0) {
+    // 불러오는 동안 누른 예약을 서버 목록 위에 적용하고 저장한다
+    useStore.setState({ queue: applyOps(q.songIds, ops) });
+    queueDirty = true;
+    await flushQueue();
+    return;
+  }
+  if (q.songIds.length === 0 && guestQueue.length > 0) {
+    // 로그인 전에 담은 목록을 옮긴다. 실패하면 저장 실패로 알린다
+    useStore.setState({ queue: guestQueue.slice(0, QUEUE_LIMIT) });
+    queueDirty = true;
+    await flushQueue();
+  }
 }
 
 export const songById = (songs: Song[], id: string | null | undefined) => songs.find((s) => s.id === id);

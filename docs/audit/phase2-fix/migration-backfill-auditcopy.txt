@@ -1,0 +1,31 @@
+# 감사 DB 사본(singit_auditcopy_test, 원본 singit_test 덤프에서 복원) 마이그레이션 전후
+## 전
+cover|c006|reported|reviewing
+cover|cmxnk00rz002ykbq96q0spjtd|removed|appealed
+cover|cmxnk0q0h00ckkbq9wc4c8rt5|removed|taken-down
+song|1002|active|received
+song|1012|active|received
+song|1017|taken-down|
+song|1018|active|received
+song|1039|taken-down|taken-down
+song|1040|taken-down|taken-down
+song|1050|active|received
+song|1054|active|dismissed
+song|1055|active|restored,taken-down
+## 후
+cover|c006|reported|reviewing
+cover|cmxnk00rz002ykbq96q0spjtd|removed|appealed
+cover|cmxnk0q0h00ckkbq9wc4c8rt5|removed|taken-down
+song|1002|active|received
+song|1012|active|received
+song|1017|taken-down|
+song|1018|active|received
+song|1039|taken-down|taken-down
+song|1040|taken-down|taken-down
+song|1050|active|received
+song|1054|active|dismissed
+song|1055|taken-down|restored,taken-down
+## 플래그·감사 로그·동의
+flags|1017|
+audit|mig_p2_01_song_cmxnvytrd000ktxq9w0nujigk|song.moderate|active|taken-down|system|게시중단·소명 중인 신고가 남아 있어 비공개로 정정(제재 원인 합산 도입)
+consent|legacy-unknown|37|0

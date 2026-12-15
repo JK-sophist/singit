@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SINGIT 전체 검사: lint → typecheck → build → 검사용 DB 준비 → Playwright(단위 + API + 브라우저).
-# 브라우저·API 검사는 검사용 DB(singit_test)와 저장소(var/uploads-test)만 쓴다. 개발 DB(singit)는 건드리지 않는다.
+# 브라우저·API 검사는 검사용 DB(기본 singit_test)와 저장소(기본 var/uploads-test)만 쓰고 시작 시 비운다. 개발 DB(singit)는 건드리지 않는다.
+# 기존 검사 DB를 보존하려면 다른 검사 DB로: TEST_DATABASE_URL=…/singit_이름_test TEST_STORAGE_DIR=./var/uploads-이름-test bash scripts/test.sh
 # 하나라도 실패하면 0이 아닌 종료코드로 끝난다. 결과 요약은 .run/test-summary.txt
 set -uo pipefail
 cd "$(dirname "$0")/.."

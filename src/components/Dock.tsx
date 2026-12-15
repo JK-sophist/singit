@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { togglePlay } from "@/lib/audio";
 import { voiceCount } from "@/lib/domain";
 import { songById, useStore, type TrackMode } from "@/lib/store";
+import { QueueSyncNotice } from "./QueueSyncNotice";
 
 const NAV = [
   { href: "/", label: "홈" },
@@ -143,6 +144,7 @@ export function BottomNav() {
 export function Dock() {
   return (
     <div className="dock fixed inset-x-0 bottom-0 z-40 bg-ink">
+      <QueueSyncNotice variant="dock" />
       <div className="mx-auto max-w-[1280px] lg:flex lg:h-[var(--dock-h)] lg:items-center">
         <MiniPlayer />
         <BottomNav />

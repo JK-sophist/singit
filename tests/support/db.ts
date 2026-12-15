@@ -23,3 +23,25 @@ export function setChallengeDeadline(id: string, at: Date) {
   const utc = at.toISOString().replace("T", " ").replace("Z", "");
   return withDb((c) => c.query(`UPDATE "Challenge" SET "deadline" = $1::timestamp WHERE "id" = $2`, [utc, id]));
 }
+
+/** 검사용 DB 직접 조회(검증용). 매개변수 바인딩만 쓴다 */
+export function dbQuery<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
+  return withDb(async (c) => (await c.query(sql, params)).rows as T[]);
+}
+
+/**
+ * 권리 확인된 공개 곡 n개를 한 번에 넣는다(목록·페이지 경계 검사용 — 업로드 API로 수백 개를 올리면 요청 제한·시간이 맞지 않음).
+ * 음원 없음(미리듣기 없는 곡), 제목은 `${prefix} 0001` 형식, 곡 번호는 DB 순번.
+ */
+export function insertPublicSongs(creatorId: string, prefix: string, n: number): Promise<{ id: string; number: number; title: string }[]> {
+  return withDb(async (c) => {
+    const r = await c.query(
+      `INSERT INTO "Song" ("id", "title", "creatorId", "genre", "voice", "lyricLine", "lyrics", "rightsStatus", "origin", "licenseNote", "coverTerms", "sha256", "updatedAt")
+       SELECT 'bulk_' || md5($2 || g::text), $2 || ' ' || lpad(g::text, 4, '0'), $1, '발라드', '목소리 무관', '', '검사용 가사', 'confirmed', 'original', '검사용', 'SNS 커버 게시 허용', md5($2 || g::text) || md5(g::text), now()
+       FROM generate_series(1, $3::int) AS g
+       RETURNING "id", "number", "title"`,
+      [creatorId, prefix, n],
+    );
+    return (r.rows as { id: string; number: number; title: string }[]).sort((a, b) => a.number - b.number);
+  });
+}

@@ -1,0 +1,61 @@
+/** 수정 전(6dc95ef) 동작 재현: 판정하지 않고 실제 결과를 기록한다 */
+import { writeFileSync } from "node:fs";
+import { test } from "@playwright/test";
+import { asDemo, client, newUser, publicSong, youtubeUrl } from "../support/api";
+
+test("P2 수정 전 재현", async () => {
+  const out: Record<string, unknown> = {};
+  const ad = await asDemo("demoadmin");
+  const raw = (c: Awaited<ReturnType<typeof client>>, p: string, data: unknown) => c.ctx.post(p, { data, headers: { "x-csrf-token": c.csrf } });
+  const rep = async (type: string, id: string) => (await newUser("신고")).api.post<{ id: string }>("/api/reports", { targetType: type, targetId: id, reason: "스팸", detail: "" });
+
+  // P2-01 곡 A/B
+  const creator = await newUser("창작");
+  const song = await publicSong(creator);
+  const a = await rep("song", song.id), b = await rep("song", song.id);
+  await ad.post(`/api/admin/reports/${a.id}`, { action: "takedown", reason: "A" });
+  await ad.post(`/api/admin/reports/${b.id}`, { action: "takedown", reason: "B" });
+  await creator.api.post(`/api/reports/${a.id}/appeal`, { text: "소명 A 입니다." });
+  await ad.post(`/api/admin/reports/${a.id}`, { action: "restore", reason: "A 수용" });
+  const anon = await client();
+  out["P2-01 곡: B 게시중단 남은 채 A만 소명 수용 → 비회원 상세 HTTP"] = (await anon.ctx.get(`/api/songs/${song.id}`)).status();
+  out["P2-01 곡: B 상태"] = (await ad.get<{ id: string; status: string }[]>("/api/admin/reports")).find((r) => r.id === b.id)?.status;
+
+  // P2-01 운영자 숨김 + 신고 소명 수용
+  const s2 = await publicSong(creator);
+  await ad.post(`/api/admin/songs/${s2.id}/moderation`, { to: "taken-down", reason: "운영자 숨김" });
+  const r2 = await rep("song", s2.id).catch((e: Error) => e.message);
+  out["P2-01 운영자 숨김 곡에 신고 접수"] = typeof r2 === "string" ? r2.slice(0, 40) : "접수됨";
+
+  // P2-01 커버 검토 중 2건 중 1건 기각
+  const singer = await newUser("가창");
+  const cover = await singer.api.post<{ id: string }>("/api/covers", { songId: song.id === "" ? "" : (await publicSong(creator)).id, url: youtubeUrl() });
+  const c1 = await rep("cover", cover.id), c2 = await rep("cover", cover.id);
+  await ad.post(`/api/admin/reports/${c1.id}`, { action: "review" });
+  await ad.post(`/api/admin/reports/${c2.id}`, { action: "review" });
+  await ad.post(`/api/admin/reports/${c1.id}`, { action: "dismiss", reason: "기각" });
+  out["P2-01 커버: 검토 중 2건 중 1건 기각 후 커버 상태"] = (await ad.get<{ covers: { id: string; status: string }[] }>("/api/admin/covers")).covers.find((c) => c.id === cover.id)?.status;
+
+  // P2-02 동의 없이 커버 등록
+  const s3 = await publicSong(creator);
+  out["P2-02 agree 없이 POST /api/covers HTTP"] = (await raw(singer.api, "/api/covers", { songId: s3.id, url: youtubeUrl() })).status();
+  out["P2-02 agree:false HTTP"] = (await raw(singer.api, "/api/covers", { songId: s3.id, url: youtubeUrl(), agree: false })).status();
+
+  // P2-04 waiting-first & limit=1
+  const tag = `RPO${Date.now().toString(36)}`;
+  const A = await publicSong(creator, { title: `${tag} 가` });
+  const B = await publicSong(creator, { title: `${tag} 나` });
+  await singer.api.post("/api/covers", { songId: A.id, url: youtubeUrl() });
+  const w = await anon.get<{ songs: { id: string }[] }>(`/api/songs?q=${tag}&filter=waiting-first&limit=1`);
+  out["P2-04 waiting-first&limit=1 결과(기대 B)"] = w.songs.map((s) => (s.id === B.id ? "B" : s.id === A.id ? "A" : s.id));
+
+  // P2-05 사유 없는 운영 처리
+  const s4 = await publicSong(creator);
+  const r4 = await rep("song", s4.id);
+  out["P2-05 사유 없이 takedown HTTP"] = (await raw(ad, `/api/admin/reports/${r4.id}`, { action: "takedown" })).status();
+  const r5 = await rep("song", (await publicSong(creator)).id);
+  out["P2-05 공백 사유 dismiss HTTP"] = (await raw(ad, `/api/admin/reports/${r5.id}`, { action: "dismiss", reason: "   " })).status();
+  const health = await anon.get<{ buildId: string }>("/api/health");
+  out["buildId"] = health.buildId;
+  writeFileSync(process.env.REPRO_OUT!, JSON.stringify(out, null, 2));
+});

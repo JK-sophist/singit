@@ -219,7 +219,7 @@ test.describe("A03/A04 마감일 검증과 기한 지난 참여 차단", () => {
     await setChallengeDeadline(ch.id, new Date(Date.now() - 60_000));
     // 상태 문자열은 open이지만 서버가 읽을 때 마감 처리한다
     expect((await challengeBundle(ch.id)).challenge.status).toBe("closed");
-    await expect(singer.api.post("/api/covers", { songId: song.id, url: youtubeUrl(), challengeId: ch.id })).rejects.toThrow(/409/);
+    await expect(singer.api.post("/api/covers", { songId: song.id, url: youtubeUrl(), challengeId: ch.id, agree: true })).rejects.toThrow(/409/);
     const admin = await asDemo("demoadmin");
     const logs = await admin.get<{ logs: { action: string; actor: string }[] }>(`/api/admin/logs?targetId=${ch.id}`);
     expect(logs.logs.some((l) => l.action === "challenge.auto-close" || /시스템/.test(l.actor))).toBe(true);
@@ -276,8 +276,10 @@ test.describe("A02 곡 게시중단", () => {
     await loginAs(page, "demoadmin");
     await page.goto("/admin");
     const card = v(page.locator('[data-testid^="report-"]')).filter({ hasText: title });
-    await card.getByRole("button", { name: "게시중단" }).click();
-    await expect(v(page.getByTestId("admin-msg"))).toHaveText("게시중단 처리했어요.");
+    await card.getByRole("button", { name: "게시중단", exact: true }).click();
+    await card.getByLabel("게시중단 사유").fill("스팸 신고 내용 확인");
+    await card.getByRole("button", { name: "게시중단 확정" }).click();
+    await expect(v(page.getByTestId("admin-msg"))).toHaveText("게시중단 처리했어요. 게시물은 비공개예요.");
 
     await page.context().clearCookies(); // 일반 방문자로
     await page.goto(`/explore?q=${encodeURIComponent(title)}`);
@@ -318,7 +320,7 @@ test.describe("A02 곡 게시중단", () => {
     // 다른 곳에서 운영자가 게시중단
     const reporter = await newUser("신고");
     const report = await reporter.api.post<{ id: string }>("/api/reports", { targetType: "song", targetId: song.id, reason: "권리 침해", detail: "" });
-    await (await asDemo("demoadmin")).post(`/api/admin/reports/${report.id}`, { action: "takedown" });
+    await (await asDemo("demoadmin")).post(`/api/admin/reports/${report.id}`, { action: "takedown", reason: "검사: 게시중단 결정" });
     // 화면으로 돌아오면(또는 1분 안에) 목록을 다시 받아 반영한다
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(page.getByTestId("player-status")).toHaveText("지금은 들을 수 없는 곡이에요");
@@ -581,7 +583,7 @@ test.describe("A11 SNS 채널 주소 거부", () => {
     await page.goto("/songs/s1008/sing");
     await submitCover(page, "https://www.youtube.com/@AuditChannel");
     await expect(v(page.getByText(/영상 하나의 주소를 넣어 주세요/))).toBeVisible();
-    await expect(singer.api.post("/api/covers", { songId: "s1008", url: "https://www.youtube.com/@AuditChannel" })).rejects.toThrow(/400/);
+    await expect(singer.api.post("/api/covers", { songId: "s1008", url: "https://www.youtube.com/@AuditChannel", agree: true })).rejects.toThrow(/400/);
     expect((await songBundle("s1008")).covers.some((c) => c.url.includes("AuditChannel"))).toBe(false);
   });
 });

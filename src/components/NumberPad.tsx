@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { Delete } from "lucide-react";
 import { isPublic } from "@/lib/domain";
-import { useStore, userById } from "@/lib/store";
+import { apiFetch } from "@/lib/api";
+import { useStore, userById, type Bundle } from "@/lib/store";
 import { Sheet } from "./Sheet";
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "del", "0", "ok"] as const;
@@ -19,8 +20,32 @@ export function NumberPad() {
   const pathname = usePathname();
   const [digits, setDigits] = useState("");
   const [tried, setTried] = useState(false);
+  const merge = useStore((s) => s.merge);
+  // 화면 캐시(홈 목록)는 공개 곡 앞 1,000개까지다. 캐시에 없는 번호는 서버에 물어본 뒤에만 '없다'고 말한다
+  const [lookup, setLookup] = useState<{ digits: string; state: "checking" | "missing" | "error" } | null>(null);
 
   const match = digits ? songs.find((s) => isPublic(s) && String(s.number) === digits) : undefined;
+  const needLookup = !!digits && !match && (tried || digits.length >= 4);
+  useEffect(() => {
+    if (!needLookup) return;
+    const ctrl = new AbortController();
+    const t = window.setTimeout(() => {
+      setLookup({ digits, state: "checking" });
+      apiFetch<Bundle>(`/api/songs?number=${digits}&limit=1`, { signal: ctrl.signal })
+        .then((b) => {
+          if (b.songs?.length) merge(b);
+          else setLookup({ digits, state: "missing" });
+        })
+        .catch(() => {
+          if (!ctrl.signal.aborted) setLookup({ digits, state: "error" });
+        });
+    }, 150);
+    return () => {
+      ctrl.abort();
+      window.clearTimeout(t);
+    };
+  }, [needLookup, digits, merge]);
+  const lookupState = lookup?.digits === digits ? lookup.state : needLookup ? "checking" : null;
 
   const close = () => {
     setOpen(false);
@@ -82,7 +107,11 @@ export function NumberPad() {
                 곡 정보
               </Link>
             </p>
-          ) : digits && (tried || digits.length >= 4) ? (
+          ) : lookupState === "checking" ? (
+            <p className="text-muted-blue">{digits}번 곡을 찾는 중…</p>
+          ) : lookupState === "error" ? (
+            <p className="font-semibold text-yellow">곡을 찾지 못했어요. 연결을 확인하고 다시 눌러 주세요.</p>
+          ) : lookupState === "missing" ? (
             <p className="font-semibold text-yellow">{digits}번 곡이 없어요. 번호를 다시 확인해 주세요.</p>
           ) : (
             <p className="text-muted-blue">예: 1005</p>

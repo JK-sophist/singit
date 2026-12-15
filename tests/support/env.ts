@@ -18,13 +18,20 @@ export function demoPassword(): string {
   return p;
 }
 
+export function testStorageDir(): string {
+  const d = process.env.TEST_STORAGE_DIR ?? "./var/uploads-test";
+  if (!/^(\.\/)?var\/uploads(-[a-z0-9]+)*-test$/.test(d)) throw new Error("TEST_STORAGE_DIR은 var/uploads-…-test 형식이어야 합니다.");
+  return d;
+}
+
 /** E2E 서버·DB 초기화에 쓰는 환경. 검사용 DB와 저장소만 쓴다 */
 export function testEnv(): Record<string, string> {
   const url = process.env.TEST_DATABASE_URL;
   if (!url) throw new Error("TEST_DATABASE_URL이 없습니다(.env). bash scripts/setup.sh를 먼저 실행하세요.");
   return {
     DATABASE_URL: url,
-    STORAGE_LOCAL_DIR: "./var/uploads-test",
+    // 검사 저장소. 이전 검수 증거가 남은 기본 저장소를 보존하려면 TEST_STORAGE_DIR로 다른 var/uploads-*-test를 쓴다
+    STORAGE_LOCAL_DIR: testStorageDir(),
     SINGIT_DEMO_MODE: "true",
     COOKIE_SECURE: "false",
     RATE_LIMIT_SCALE: "20", // 검사는 한 IP에서 계정을 많이 만든다. 운영 숫자(배수 1)는 tests/unit/rate-limit.spec.ts가 따로 확인

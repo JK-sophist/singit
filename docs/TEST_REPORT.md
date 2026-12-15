@@ -120,3 +120,9 @@
 - Firefox, WebKit 엔진(브라우저 미설치).
 - 스크린리더 실사용 테스트(구조·라벨·aria-live만 코드와 자동 테스트로 확인).
 - 자동 접근성 엔진(axe) 미도입 — Phase 3 항목.
+
+## Phase 2 독립 검수 수정 후 (2026-12-15)
+- 명령: `source .run/p2fix-env.sh && bash scripts/test.sh`(검사 DB `singit_p2fix_test`, 저장소 `var/uploads-p2fix-test`, 빌드 `.next-test`, BUILD_ID `H6N4DQFfg6L0XzUNrchrK`)
+- 결과: 종료코드 0, **208 passed**(unit 61 · api 34 · mobile-390 82 · pc-1440 31), 실패·건너뜀 0
+- 새 회귀: `tests/api/phase2-fixes.spec.ts`(P2-01·02·04·05), `tests/api/contract-examples.spec.ts`(API 문서 예시), `tests/e2e/phase2-fixes.spec.ts`(P2-01~04 화면)
+- 자세한 내용·수정 전 재현·캡처: `docs/audit/CLAUDE_PHASE2_FIX_REPORT.md`

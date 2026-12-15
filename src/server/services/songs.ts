@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
-import { filterSongs, type FilterKey } from "@/lib/domain";
+import type { FilterKey } from "@/lib/domain";
 import { GENRES, type Challenge, type Cover, type Song, type User } from "@/lib/types";
 import { verifyAudio } from "../audio-check";
 import { writeAudit } from "../audit";
@@ -30,6 +30,16 @@ async function rightsLogsFor(songIds: string[]) {
   return db().auditLog.findMany({ where: { targetType: "song", targetId: { in: songIds }, action: { startsWith: "rights." } }, orderBy: { at: "asc" } });
 }
 
+/** 곡별 제재 원인(운영자 숨김 + 게시중단·소명 중 신고 수). 소유자·운영자 화면용 */
+export async function sanctionsFor(rows: { id: string; adminHidden: boolean }[]) {
+  const ids = rows.map((r) => r.id);
+  const counts = ids.length
+    ? await db().report.groupBy({ by: ["songId"], where: { songId: { in: ids }, status: { in: ["taken_down", "appealed"] } }, _count: { _all: true } })
+    : [];
+  const m = new Map(counts.map((c) => [c.songId!, c._count._all]));
+  return new Map(rows.map((r) => [r.id, { adminHidden: r.adminHidden, openTakedowns: m.get(r.id) ?? 0 }]));
+}
+
 async function selectedMap(challengeIds: string[]) {
   const rows = challengeIds.length
     ? await db().cover.findMany({ where: { challengeId: { in: challengeIds }, selected: true }, select: { id: true, challengeId: true } })
@@ -43,13 +53,14 @@ async function selectedMap(challengeIds: string[]) {
 async function bundleFor(songRows: Prisma.SongGetPayload<object>[], viewer: SessionUser | null): Promise<Bundle> {
   const ids = songRows.map((s) => s.id);
   const privilegedIds = songRows.filter((s) => viewer && (viewer.role === "ADMIN" || viewer.id === s.creatorId)).map((s) => s.id);
-  const [coverRows, chRows, logs] = await Promise.all([
+  const [coverRows, chRows, logs, sanctions] = await Promise.all([
     db().cover.findMany({ where: { songId: { in: ids }, status: { not: "removed" } }, orderBy: { createdAt: "asc" } }),
     db().challenge.findMany({
       where: { songId: { in: ids }, OR: [{ status: { not: "draft" } }, ...(viewer ? [{ ownerId: viewer.id }] : [])] },
       orderBy: { createdAt: "asc" },
     }),
     rightsLogsFor(privilegedIds),
+    sanctionsFor(songRows.filter((s) => privilegedIds.includes(s.id))),
   ]);
   const visibleCh = chRows.filter((c) => {
     const s = songRows.find((x) => x.id === c.songId)!;
@@ -57,8 +68,11 @@ async function bundleFor(songRows: Prisma.SongGetPayload<object>[], viewer: Sess
   });
   const sel = await selectedMap(visibleCh.map((c) => c.id));
   const priv = new Set(privilegedIds);
-  const songs = songRows.map((s) => toSong(s, priv.has(s.id) ? { rightsLogs: logs.filter((l) => l.targetId === s.id), privileged: true } : {}));
-  const covers = coverRows.map(toCover);
+  const songs = songRows.map((s) =>
+    toSong(s, priv.has(s.id) ? { rightsLogs: logs.filter((l) => l.targetId === s.id), privileged: true, sanctions: sanctions.get(s.id) } : {}),
+  );
+  // 가창자 본인·운영자에게만 동의 기록을 보여 준다
+  const covers = coverRows.map((c) => toCover(c, { privileged: !!viewer && (viewer.role === "ADMIN" || viewer.id === c.singerId) }));
   const challenges = visibleCh.map((c) => toChallenge(c, sel.get(c.id) ?? []));
   const users = await usersByIds([...songRows.map((s) => s.creatorId), ...coverRows.map((c) => c.singerId), ...visibleCh.map((c) => c.ownerId)]);
   return { songs, covers, challenges, users };
@@ -83,9 +97,25 @@ export const searchSchema = z.object({
     .regex(/^(all|recruiting|waiting-first|genre:.{1,10})$/, "알 수 없는 필터예요.")
     .optional()
     .default("all"),
+  /** 커버 상태(탐색 화면). filter=recruiting|waiting-first와 같은 정의, closed는 모집 마감 */
+  status: z.enum(["recruiting", "waiting-first", "closed"], { message: "알 수 없는 커버 상태예요." }).optional(),
   number: z.coerce.number().int().min(1).max(99999).optional(),
+  /** 다음 페이지: 직전 응답의 page.nextCursor(마지막 곡 번호). 결과는 곡 번호 오름차순 */
+  cursor: z.coerce.number().int().min(0).max(99999).optional(),
   limit: z.coerce.number().int().min(1).max(200).optional().default(100),
 });
+
+/**
+ * 커버 상태 정의(홈 필터 filterSongs·탐색·API 공통, src/lib/domain.ts coverState와 같은 규칙)
+ *  - recruiting(커버 모집 중): coverPolicy open. 첫 커버 대기 곡도 포함
+ *  - waiting-first(첫 커버 대기): coverPolicy open + 유효(valid) 커버 0개
+ *  - closed(모집 마감): coverPolicy closed
+ */
+function coverStatusWhere(key: "recruiting" | "waiting-first" | "closed"): Prisma.SongWhereInput {
+  if (key === "closed") return { coverPolicy: "closed" };
+  if (key === "recruiting") return { coverPolicy: "open" };
+  return { coverPolicy: "open", covers: { none: { status: "valid" } } };
+}
 
 /** 숫자 검색어를 곡 번호 앞자리 일치 범위로 바꾼다. "100" → 100, 1000~1009, 10000~10099 */
 export function numberPrefixRanges(q: string): [number, number][] {
@@ -99,10 +129,12 @@ export function numberPrefixRanges(q: string): [number, number][] {
   return out;
 }
 
-/** 공개 곡 검색(서버 필터). 제목·대표 가사·창작자 이름·곡 번호로 찾는다. */
-export async function searchSongs(params: z.infer<typeof searchSchema>): Promise<Bundle> {
-  const where: Prisma.SongWhereInput = { ...PUBLIC_SONG };
-  const and: Prisma.SongWhereInput[] = [];
+/**
+ * 공개 곡 검색(서버 필터). 제목·대표 가사·창작자 이름·장르·곡 번호로 찾는다.
+ * 모든 조건(공개·검색어·장르·커버 상태)을 DB에서 먼저 적용한 뒤 곡 번호순으로 자르고, 다음 페이지 커서를 돌려준다(검수 P2-04).
+ */
+export async function searchSongs(params: z.infer<typeof searchSchema>): Promise<Bundle & { page: { nextCursor: number | null } }> {
+  const and: Prisma.SongWhereInput[] = [PUBLIC_SONG];
   if (params.q) {
     const q = params.q;
     and.push({
@@ -118,12 +150,16 @@ export async function searchSongs(params: z.infer<typeof searchSchema>): Promise
   }
   if (params.genre) and.push({ genre: params.genre });
   if (params.number) and.push({ number: params.number });
-  if (and.length) where.AND = and;
-  const rows = await db().song.findMany({ where, orderBy: { number: "asc" }, take: params.limit });
-  const b = await bundleFor(rows, null);
-  const filtered = filterSongs(b.songs, b.covers, params.filter as FilterKey);
-  const keep = new Set(filtered.map((s) => s.id));
-  return { ...b, songs: filtered, covers: b.covers.filter((c) => keep.has(c.songId)) };
+  const f = params.filter as FilterKey;
+  if (f === "recruiting" || f === "waiting-first") and.push(coverStatusWhere(f));
+  else if (f.startsWith("genre:")) and.push({ genre: f.slice("genre:".length) });
+  if (params.status) and.push(coverStatusWhere(params.status));
+  if (params.cursor !== undefined) and.push({ number: { gt: params.cursor } });
+  const rows = await db().song.findMany({ where: { AND: and }, orderBy: { number: "asc" }, take: params.limit + 1 });
+  const hasMore = rows.length > params.limit;
+  const pageRows = hasMore ? rows.slice(0, params.limit) : rows;
+  const b = await bundleFor(pageRows, null);
+  return { ...b, page: { nextCursor: hasMore ? pageRows[pageRows.length - 1].number : null } };
 }
 
 export async function getSongBundle(id: string, viewer: SessionUser | null): Promise<Bundle> {

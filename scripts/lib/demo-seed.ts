@@ -97,6 +97,8 @@ export async function seedDemo(db: PrismaClient, opts: { password: string; media
       data: {
         id: c.id, songId: c.songId, singerId: c.singerId, url: c.url, videoKey: `demo:${c.id}`, platform: c.platform, status: c.status, note: c.note,
         challengeId: c.challengeId ?? null, selected: selected.has(c.id), isDemo: true, createdAt: new Date(c.createdAt),
+        // 시연 커버에는 실제 동의 기록이 없다(동의 시각을 꾸며 넣지 않는다)
+        consent: "legacy_unknown",
       },
     });
   }
@@ -130,6 +132,11 @@ export async function seedDemo(db: PrismaClient, opts: { password: string; media
       });
     }
   }
+  // 제재 원인 구분(검수 P2-01): 내려가 있는데 게시중단·소명 중 신고가 없으면 운영자 직접 숨김으로 둔다(마이그레이션과 같은 규칙)
+  await db.$executeRawUnsafe(`UPDATE "Song" s SET "adminHidden" = true WHERE s."moderationStatus" = 'taken-down'
+    AND NOT EXISTS (SELECT 1 FROM "Report" r WHERE r."songId" = s.id AND r.status IN ('taken-down', 'appealed'))`);
+  await db.$executeRawUnsafe(`UPDATE "Cover" c SET "adminRemoved" = true WHERE c.status = 'removed'
+    AND NOT EXISTS (SELECT 1 FROM "Report" r WHERE r."coverId" = c.id AND r.status IN ('taken-down', 'appealed'))`);
   // s1012는 s1005와 다른 파일이지만, 시연용 동일 해시 경고 보고서(r2)에 맞춰 중복 표시를 둔다
   await db.song.update({ where: { id: "s1012" }, data: { duplicateOfId: "s1005" } });
 

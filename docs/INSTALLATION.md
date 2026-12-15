@@ -83,3 +83,16 @@ node scripts/capture-screens.mjs http://localhost:3000 docs/design/screenshots [
 bash scripts/review.sh
 node scripts/capture-audit-fixes.mjs http://127.0.0.1:3001 docs/audit/reaudit-fix/screenshots
 ```
+
+## 다른 검사 DB로 검사하기 (2026-12-15)
+`singit_test`·`var/uploads-test`에 보존할 데이터(예: 검수 증거)가 있으면 초기화하지 말고 다른 검사 DB를 쓴다. 이름은 `singit_…_test`, 저장소는 `var/uploads-…-test` 형식만 허용된다.
+```bash
+B=$(grep ^TEST_DATABASE_URL .env | cut -d= -f2-)
+export TEST_DATABASE_URL="${B%/*}/singit_p2fix_test" TEST_STORAGE_DIR=./var/uploads-p2fix-test SINGIT_DIST_DIR=.next-test
+bash scripts/db.sh migrate-test        # 없으면 만들고 마이그레이션
+npm run build && npx playwright test   # 3100 포트, 이 DB를 시작 시 비우고 시연 데이터 시드
+```
+화면 증거 캡처: `npx playwright test -c playwright.capture.config.ts`(결과 `docs/audit/phase2-fix/screens/`, `events.json`).
+
+## 지금 보는 서버의 빌드 확인
+`curl -s http://127.0.0.1:<포트>/api/health` → `buildId`를 그 서버의 빌드 디렉터리 `BUILD_ID`(예: `.next-test/BUILD_ID`)와 비교한다. 응답 200만으로 최신 빌드라고 판단하지 않는다. `0.0.0.0:3000`(Phase 1 빌드)과 `127.0.0.1:3001`(Phase 1 재검수 빌드)은 사용자 결정으로 유지 중이며 Phase 2 코드가 아니다.

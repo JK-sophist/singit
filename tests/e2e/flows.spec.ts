@@ -151,7 +151,11 @@ test("운영자: 커버 신고 게시중단은 감사 로그에 남는다", asyn
   await loginAs(page, "demoadmin");
   await page.goto("/admin");
   const card = page.getByTestId(`report-${report.id}`);
-  await card.getByRole("button", { name: "게시중단" }).click();
+  // 게시중단은 사유가 필요하다(검수 P2-05): 사유 없이는 확정 버튼이 꺼져 있다
+  await card.getByRole("button", { name: "게시중단", exact: true }).click();
+  await expect(card.getByRole("button", { name: "게시중단 확정" })).toBeDisabled();
+  await card.getByLabel("게시중단 사유").fill("광고성 스팸 영상 확인");
+  await card.getByRole("button", { name: "게시중단 확정" }).click();
   await expect(card).toHaveCount(1);
   await expect(card.getByText(/게시중단/).first()).toBeVisible();
   await expect(card.getByText(/운영자.*게시중단/)).toBeVisible();

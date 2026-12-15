@@ -27,7 +27,7 @@ export async function dashboard(viewer: SessionUser) {
       ...songs.map((s) => toSong(s, { rightsLogs: logs.filter((l) => l.targetId === s.id), privileged: true })),
       ...coverSongs.map((s) => toSong(s)),
     ],
-    covers: covers.map(toCover),
+    covers: covers.map((c) => toCover(c, { privileged: true })), // 내 커버: 동의 기록 포함
     challenges: challenges.map((c) => toChallenge(c, sel.filter((x) => x.challengeId === c.id).map((x) => x.id))),
     notices: notifications.map(toNotice),
     proofs: proofs.map((p) => ({ id: p.id, songId: p.songId, kind: "test-certificate" as const, sha256: p.sha256, registeredAt: p.registeredAt.toISOString(), note: "TEST 증명서 — 결제·외부 타임스탬프 미연동", createdAt: p.createdAt.toISOString() })),
@@ -90,7 +90,7 @@ export async function publicProfile(handle: string) {
   return {
     user: publicUser(u),
     songs: Array.from(new Map(allSongs.map((s) => [s.id, toSong(s)])).values()),
-    covers: [...covers.map(toCover), ...songCovers.filter((c) => c.singerId !== u.id).map(toCover)],
+    covers: [...covers.map((c) => toCover(c)), ...songCovers.filter((c) => c.singerId !== u.id).map((c) => toCover(c))],
     users: await usersByIds([u.id, ...allSongs.map((s) => s.creatorId), ...songCovers.map((c) => c.singerId)]),
   };
 }

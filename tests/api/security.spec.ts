@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { expect, request, test } from "@playwright/test";
 import pg from "pg";
+import { dbQuery } from "../support/db";
 import { addCover, asDemo, BASE, client, newChallenge, newUser, publicSong, uniqueMp3, uploadSong, youtubeUrl } from "../support/api";
 import { demoEmail, testEnv } from "../support/env";
 
@@ -137,7 +138,7 @@ test.describe("사용자별 접근 권한(IDOR)", () => {
     const singer = await newUser("가창");
     const cover = await addCover(singer, pub.id);
     const r = await other.api.post<{ id: string }>("/api/reports", { targetType: "cover", targetId: cover.id, reason: "스팸" });
-    await (await asDemo("demoadmin")).post(`/api/admin/reports/${r.id}`, { action: "takedown" });
+    await (await asDemo("demoadmin")).post(`/api/admin/reports/${r.id}`, { action: "takedown", reason: "검사: 게시중단 결정" });
     expect([403, 404]).toContain((await other.api.ctx.post(`/api/reports/${r.id}/appeal`, { data: { text: "내 커버가 아니지만 소명" }, headers: h })).status());
     await singer.api.post(`/api/reports/${r.id}/appeal`, { text: "직접 부른 영상이에요. 다시 확인해 주세요." });
     // 남의 곡 증명서 신청 불가
@@ -191,7 +192,7 @@ test.describe("업로드 검증", () => {
     const ok = await up({ name: "../../../../tmp/evil.mp3", mimeType: "audio/mpeg", buffer: uniqueMp3() });
     expect(ok.status()).toBe(201);
     // 저장소 안의 모든 파일은 서버가 정한 이름(종류/2자리/UUID.확장자)뿐이다. 다른 테스트도 동시에 올리므로 전체 형식으로 확인한다
-    const files = listFiles(path.join(process.cwd(), "var/uploads-test"));
+    const files = listFiles(path.join(process.cwd(), testEnv().STORAGE_LOCAL_DIR));
     expect(files.length).toBeGreaterThan(0);
     for (const f of files) expect(f).toMatch(/^(audio|mr)\/[0-9a-f]{2}\/[0-9a-f-]{36}\.(mp3|wav|m4a|flac|ogg)(\.\d+\.tmp)?$/); // .tmp: 다른 테스트가 쓰는 중인 파일(원자적 저장)
     expect(statSync("/tmp/evil.mp3", { throwIfNoEntry: false })).toBeUndefined();
@@ -242,14 +243,14 @@ test.describe("입력 처리", () => {
     const s = await newUser();
     const h = { "x-csrf-token": s.api.csrf };
     for (const url of ["https://169.254.169.254/latest/meta-data", "http://youtu.be/AbCdEfGhIj1", "https://evil.example.com/v/1", "file:///etc/passwd"]) {
-      expect((await s.api.ctx.post("/api/covers", { data: { songId: song.id, url }, headers: h })).status(), url).toBe(400);
+      expect((await s.api.ctx.post("/api/covers", { data: { songId: song.id, url, agree: true }, headers: h })).status(), url).toBe(400);
     }
     const id = randomBytes(8).toString("base64url");
-    expect((await s.api.ctx.post("/api/covers", { data: { songId: song.id, url: `https://youtu.be/${id}` }, headers: h })).status()).toBe(201);
-    expect((await s.api.ctx.post("/api/covers", { data: { songId: song.id, url: `https://www.youtube.com/watch?v=${id}&t=3` }, headers: h })).status()).toBe(409);
+    expect((await s.api.ctx.post("/api/covers", { data: { songId: song.id, url: `https://youtu.be/${id}`, agree: true }, headers: h })).status()).toBe(201);
+    expect((await s.api.ctx.post("/api/covers", { data: { songId: song.id, url: `https://www.youtube.com/watch?v=${id}&t=3`, agree: true }, headers: h })).status()).toBe(409);
     // 커버를 받지 않는 곡
     const closed = await publicSong(owner, { coverOpen: false });
-    expect((await s.api.ctx.post("/api/covers", { data: { songId: closed.id, url: youtubeUrl() }, headers: h })).status()).toBe(409);
+    expect((await s.api.ctx.post("/api/covers", { data: { songId: closed.id, url: youtubeUrl(), agree: true }, headers: h })).status()).toBe(409);
   });
 });
 
@@ -303,10 +304,22 @@ test.describe("감사 로그·운영 기록", () => {
 
   test("통계: 운영자 개요 숫자가 실제 데이터와 맞는다", async () => {
     const admin = await asDemo("demoadmin");
-    const o = await admin.get<{ users: { total: number }; songs: { total: number; public: number } }>("/api/admin/overview");
-    const cat = await (await client()).get<{ songs: unknown[] }>("/api/catalog");
-    expect(o.songs.public).toBe(cat.songs.length);
-    expect(o.users.total).toBeGreaterThanOrEqual(9);
+    // 다른 검사가 동시에 곡을 올리거나 내리므로, 측정 전후 DB 공개 곡 수가 같은 구간에서만 비교한다(측정 구간 확인이며 실패를 숨기지 않는다:
+    // 구간 안에서 값이 다르면 그대로 실패한다)
+    const publicCount = async () =>
+      (await dbQuery<{ n: number }>(`SELECT count(*)::int AS n FROM "Song" WHERE "rightsStatus" = 'confirmed' AND "moderationStatus" = 'active'`))[0].n;
+    let compared = false;
+    for (let i = 0; i < 10 && !compared; i++) {
+      const before = await publicCount();
+      const o = await admin.get<{ users: { total: number }; songs: { total: number; public: number } }>("/api/admin/overview");
+      const cat = await (await client()).get<{ songs: unknown[] }>("/api/catalog");
+      if ((await publicCount()) !== before) continue;
+      expect(o.songs.public).toBe(before);
+      expect(cat.songs.length).toBe(Math.min(before, 1000));
+      expect(o.users.total).toBeGreaterThanOrEqual(9);
+      compared = true;
+    }
+    expect(compared, "공개 곡 수가 계속 바뀌어 비교 구간을 얻지 못함").toBe(true);
   });
 });
 

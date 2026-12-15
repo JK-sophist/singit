@@ -255,11 +255,11 @@ function Stats() {
 function useAction() {
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const run = async (fn: () => Promise<unknown>, ok: string, after?: () => void) => {
+  const run = async <T,>(fn: () => Promise<T>, ok: string | ((res: T) => string), after?: () => void) => {
     setBusy(true);
     try {
-      await fn();
-      setMsg({ kind: "ok", text: ok });
+      const res = await fn();
+      setMsg({ kind: "ok", text: typeof ok === "function" ? ok(res) : ok });
       after?.();
     } catch (e) {
       setMsg({ kind: "err", text: msgOf(e) });
@@ -273,6 +273,17 @@ function useAction() {
     </p>
   );
   return { run, busy, view };
+}
+
+type TargetResult = { state?: string | null; isPublic: boolean; blockers: string[] } | null;
+type ActionResult = { target: TargetResult };
+
+/** 처리 결과 안내: 신고 처리와 게시물의 실제 공개 여부를 구분해서 말한다(검수 P2-01) */
+function targetMessage(label: string, t: TargetResult): string {
+  if (!t) return `${label} 처리했어요.`;
+  if (t.isPublic) return `${label} 처리했어요. 게시물이 공개 상태예요.`;
+  if (label === "게시중단" || label === "게시중단 유지") return `${label} 처리했어요. 게시물은 비공개예요.`;
+  return `${label} 처리했어요. 다만 게시물은 ${t.blockers.join(", ")} 때문에 아직 비공개예요.`;
 }
 
 /** 신고 처리 + 권리 확인 대기 (기존 운영자 화면 구성 유지) */
@@ -292,12 +303,17 @@ function QueueTab() {
     void useStore.getState().refreshCatalog().catch(() => undefined);
   };
 
-  const act = (r: AdminReport, action: "review" | "takedown" | "dismiss" | "restore" | "uphold", label: string) =>
-    run(() => apiFetch(`/api/admin/reports/${r.id}`, { json: { action } }), `${label} 처리했어요.`, reloadAll);
+  /** 게시중단·기각·소명 수용·소명 기각은 사유 필수(서버와 같은 규칙, 2자 이상). 검토 시작만 사유 없이 가능 */
+  const act = (r: AdminReport, action: "review" | "takedown" | "dismiss" | "restore" | "uphold", label: string, reason = "") =>
+    run(
+      () => apiFetch<ActionResult>(`/api/admin/reports/${r.id}`, { json: { action, reason } }),
+      (res) => targetMessage(label, res.target),
+      reloadAll,
+    );
 
   const review = (songId: string, to: "confirmed" | "rejected") => {
     const reason = (reasons[songId] ?? "").trim();
-    if (to === "rejected" && !reason) {
+    if (to === "rejected" && reason.length < 2) {
       setReasonErr((e) => ({ ...e, [songId]: "보완 요청 사유를 적어 주세요. 창작자에게 그대로 보여요." }));
       document.getElementById(`reason-${songId}`)?.focus();
       return;
@@ -348,22 +364,14 @@ function QueueTab() {
                     )}
                     {(r.status === "received" || r.status === "reviewing") && (
                       <>
-                        <button type="button" className="chip" disabled={busy} onClick={() => act(r, "takedown", "게시중단")}>
-                          게시중단
-                        </button>
-                        <button type="button" className="chip" disabled={busy} onClick={() => act(r, "dismiss", "기각")}>
-                          기각
-                        </button>
+                        <ReasonPrompt label="게시중단" busy={busy} testId={`takedown-${r.id}`} onSubmit={(reason) => act(r, "takedown", "게시중단", reason)} />
+                        <ReasonPrompt label="기각" busy={busy} testId={`dismiss-${r.id}`} onSubmit={(reason) => act(r, "dismiss", "기각", reason)} />
                       </>
                     )}
                     {r.status === "appealed" && (
                       <>
-                        <button type="button" className="chip" disabled={busy} onClick={() => act(r, "restore", "소명 수용, 복구")}>
-                          소명 수용, 복구
-                        </button>
-                        <button type="button" className="chip" disabled={busy} onClick={() => act(r, "uphold", "게시중단 유지")}>
-                          게시중단 유지
-                        </button>
+                        <ReasonPrompt label="소명 수용" busy={busy} testId={`restore-report-${r.id}`} onSubmit={(reason) => act(r, "restore", "소명 수용", reason)} />
+                        <ReasonPrompt label="게시중단 유지" busy={busy} testId={`uphold-${r.id}`} onSubmit={(reason) => act(r, "uphold", "게시중단 유지", reason)} />
                       </>
                     )}
                   </div>
@@ -468,6 +476,8 @@ function ReasonPrompt({ label, onSubmit, busy, testId }: { label: string; onSubm
   );
 }
 
+type ModerationResult = { moderation: { isPublic: boolean; blockers: string[]; state?: string | null } };
+
 function SongsTab() {
   const [filter, setFilter] = useState<"" | "rights=confirmed" | "rights=rejected" | "moderation=taken-down">("");
   const r = useRemote<{ songs: Song[]; users: User[] }>(`/api/admin/songs${filter ? `?${filter}` : ""}`, { merge: (d) => ({ users: d.users }) });
@@ -500,11 +510,28 @@ function SongsTab() {
                 <p className="text-[13px] text-muted-blue">
                   권리 {RIGHTS_STATUS_LABEL[s.rightsStatus]}, {s.moderationStatus === "taken-down" ? "게시중단" : "게시 중"}, 등록 {formatDate(s.createdAt)}
                 </p>
+                {s.sanctions && (s.sanctions.adminHidden || s.sanctions.openTakedowns > 0) && (
+                  <p className="text-[13px] font-semibold text-yellow" data-testid={`ad-song-sanctions-${s.id}`}>
+                    제재 원인: {[s.sanctions.adminHidden && "운영자 직접 숨김", s.sanctions.openTakedowns > 0 && `게시중단·소명 중 신고 ${s.sanctions.openTakedowns}건`].filter(Boolean).join(", ")}
+                  </p>
+                )}
                 <div className="mt-2 flex flex-wrap gap-2">
-                  {s.moderationStatus === "taken-down" ? (
-                    <ReasonPrompt label="게시 복구" busy={busy} testId={`restore-${s.id}`} onSubmit={(reason) => run(() => apiFetch(`/api/admin/songs/${s.id}/moderation`, { json: { to: "active", reason } }), "복구했어요.", r.reload)} />
+                  {s.sanctions?.adminHidden ? (
+                    <ReasonPrompt
+                      label="운영자 숨김 해제"
+                      busy={busy}
+                      testId={`restore-${s.id}`}
+                      onSubmit={(reason) =>
+                        run(() => apiFetch<ModerationResult>(`/api/admin/songs/${s.id}/moderation`, { json: { to: "active", reason } }), (res) => targetMessage("운영자 숨김 해제", res.moderation), r.reload)
+                      }
+                    />
                   ) : (
-                    <ReasonPrompt label="숨기기(게시중단)" busy={busy} testId={`hide-${s.id}`} onSubmit={(reason) => run(() => apiFetch(`/api/admin/songs/${s.id}/moderation`, { json: { to: "taken-down", reason } }), "게시중단했어요.", r.reload)} />
+                    <ReasonPrompt
+                      label="숨기기(게시중단)"
+                      busy={busy}
+                      testId={`hide-${s.id}`}
+                      onSubmit={(reason) => run(() => apiFetch<ModerationResult>(`/api/admin/songs/${s.id}/moderation`, { json: { to: "taken-down", reason } }), "게시중단했어요.", r.reload)}
+                    />
                   )}
                 </div>
               </li>
@@ -538,9 +565,18 @@ function CoversTab() {
                 <p className="break-all text-[13px] text-muted-blue">
                   {PLATFORM_LABEL[c.platform]}, {c.status === "valid" ? "공개" : c.status === "reported" ? "신고 검토 중" : "숨김"}, {c.url}
                 </p>
+                <p className="text-[13px] text-muted-blue" data-testid={`ad-cover-consent-${c.id}`}>
+                  {c.record?.consent === "agreed" && c.record.consentAt
+                    ? `커버 조건 동의: ${formatDate(c.record.consentAt)}, 동의한 조건 “${c.record.consentTerms}”`
+                    : "커버 조건 동의 기록 없음(동의 기록 도입 전 데이터)"}
+                </p>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  {c.status === "removed" ? (
-                    <ReasonPrompt label="다시 공개" busy={busy} onSubmit={(reason) => run(() => apiFetch(`/api/admin/covers/${c.id}`, { json: { to: "valid", reason } }), "다시 공개했어요.", r.reload)} />
+                  {c.record?.adminRemoved ? (
+                    <ReasonPrompt
+                      label="운영자 내림 해제"
+                      busy={busy}
+                      onSubmit={(reason) => run(() => apiFetch<ModerationResult>(`/api/admin/covers/${c.id}`, { json: { to: "valid", reason } }), (res) => targetMessage("운영자 내림 해제", res.moderation), r.reload)}
+                    />
                   ) : (
                     <ReasonPrompt label="숨기기" busy={busy} testId={`hide-cover-${c.id}`} onSubmit={(reason) => run(() => apiFetch(`/api/admin/covers/${c.id}`, { json: { to: "removed", reason } }), "숨겼어요.", r.reload)} />
                   )}

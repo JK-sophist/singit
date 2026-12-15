@@ -1,0 +1,5 @@
+{"ok":true,"data":{"user":{"id":"cmxo0ndqf0000prq9g5gz8xua","handle":"ex_u97697","name":"예시","bio":"","email":"ex97697@example.test","role":"USER","isDemo":false}}}{"ok":true,"data":{"id":"cmxo0ndxi0003prq9cq3ui86o",
+admin login 200
+rights confirm 200
+{"ok":true,"data":{"id":"cmxo0neam000bprq98yfw3zup","songId":"cmxo0ndxi0003prq9cq3ui86o","ownerId":"cmxo0ndqf0000prq9g5gz8xua","title":"예시 챌린지","description":"","rewardOffer":null,"deadline":"2027-01-31T14:59:5
+cmxo0nec5000dprq9q9yliwny|agreed|t

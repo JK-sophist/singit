@@ -28,7 +28,7 @@ export function rightsLogFrom(logs: AuditLog[]): RightsLogEntry[] {
     }));
 }
 
-export function toSong(s: DbSong, opts: { rightsLogs?: AuditLog[]; privileged?: boolean } = {}): Song {
+export function toSong(s: DbSong, opts: { rightsLogs?: AuditLog[]; privileged?: boolean; sanctions?: { adminHidden: boolean; openTakedowns: number } } = {}): Song {
   return {
     id: s.id,
     number: s.number,
@@ -55,10 +55,11 @@ export function toSong(s: DbSong, opts: { rightsLogs?: AuditLog[]; privileged?: 
     integrity: { sha256: s.sha256, registeredAt: iso(s.registeredAt), clock: s.clock === "demo_fixture" ? "demo-fixture" : "server" },
     createdAt: iso(s.createdAt),
     ...(opts.privileged ? { duplicateWarning: !!s.duplicateOfId } : {}),
+    ...(opts.privileged && opts.sanctions ? { sanctions: opts.sanctions } : {}),
   };
 }
 
-export function toCover(c: DbCover): Cover {
+export function toCover(c: DbCover, opts: { privileged?: boolean } = {}): Cover {
   return {
     id: c.id,
     songId: c.songId,
@@ -70,6 +71,16 @@ export function toCover(c: DbCover): Cover {
     createdAt: iso(c.createdAt),
     ...(c.challengeId ? { challengeId: c.challengeId } : {}),
     source: c.isDemo ? "fixture" : "user",
+    ...(opts.privileged
+      ? {
+          record: {
+            adminRemoved: c.adminRemoved,
+            consent: c.consent === "agreed" ? ("agreed" as const) : ("legacy-unknown" as const),
+            consentAt: c.consentAt ? iso(c.consentAt) : null,
+            consentTerms: c.consentTerms,
+          },
+        }
+      : {}),
   };
 }
 

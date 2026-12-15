@@ -7,7 +7,9 @@ import { ApiError, badRequest, notFound } from "../errors";
 import { toChallenge, toCover, toSong } from "../serialize";
 import type { SessionUser } from "../session";
 import { closeExpiredChallenges, notify, usersByIds } from "./common";
+import { lockCover, lockSong, recomputeCover, recomputeSong } from "./moderation";
 import { reportDtos } from "./reports";
+import { sanctionsFor } from "./songs";
 
 const clean = (max: number) => z.string().trim().max(max).refine((s) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(s), "쓸 수 없는 문자가 있어요.");
 const reasonRequired = clean(300).pipe(z.string().min(2, "처리 사유를 적어 주세요. 기록에 남아요."));
@@ -105,9 +107,12 @@ export async function listSongs(params: z.infer<typeof songListSchema>) {
     ...(params.q ? { OR: [{ title: { contains: params.q, mode: "insensitive" } }, ...( /^\d+$/.test(params.q) ? [{ number: Number(params.q) }] : [])] } : {}),
   };
   const rows = await db().song.findMany({ where, orderBy: { number: "desc" }, take: 200 });
-  const logs = await db().auditLog.findMany({ where: { targetType: "song", targetId: { in: rows.map((r) => r.id) }, action: { startsWith: "rights." } }, orderBy: { at: "asc" } });
+  const [logs, sanctions] = await Promise.all([
+    db().auditLog.findMany({ where: { targetType: "song", targetId: { in: rows.map((r) => r.id) }, action: { startsWith: "rights." } }, orderBy: { at: "asc" } }),
+    sanctionsFor(rows),
+  ]);
   return {
-    songs: rows.map((s) => toSong(s, { rightsLogs: logs.filter((l) => l.targetId === s.id), privileged: true })),
+    songs: rows.map((s) => toSong(s, { rightsLogs: logs.filter((l) => l.targetId === s.id), privileged: true, sanctions: sanctions.get(s.id) })),
     users: await usersByIds(rows.map((s) => s.creatorId)),
   };
 }
@@ -117,7 +122,7 @@ export const rightsReviewSchema = z.object({ to: z.enum(["confirmed", "rejected"
 export async function reviewRights(admin: SessionUser, id: string, input: z.infer<typeof rightsReviewSchema>) {
   const s = await db().song.findUnique({ where: { id } });
   if (!s) throw notFound("찾을 수 없는 곡이에요.");
-  if (input.to === "rejected" && !input.reason) throw badRequest("보완 요청 사유를 적어 주세요. 창작자에게 그대로 보여요.", { reason: "보완 요청 사유를 적어 주세요. 창작자에게 그대로 보여요." });
+  if (input.to === "rejected" && input.reason.length < 2) throw badRequest("보완 요청 사유를 적어 주세요. 창작자에게 그대로 보여요.", { reason: "보완 요청 사유를 적어 주세요. 창작자에게 그대로 보여요." });
   if (s.rightsStatus === input.to) throw new ApiError(409, "NO_CHANGE", "이미 같은 상태예요.");
   const reason = input.reason || "권리 진술 확인, 공개";
   const updated = await db().$transaction(async (tx) => {
@@ -137,42 +142,71 @@ export async function reviewRights(admin: SessionUser, id: string, input: z.infe
 
 export const moderationSchema = z.object({ to: z.enum(["active", "taken-down"]), reason: reasonRequired });
 
-/** 신고와 별개로 운영자가 직접 곡을 숨기거나 되살린다 */
+/**
+ * 신고와 별개로 운영자가 직접 곡을 숨기거나 숨김을 푼다(adminHidden). 최종 게시 상태는 남은 신고 제재까지 합쳐 다시 계산한다.
+ * 숨김을 풀어도 게시중단·소명 중인 신고가 남아 있으면 공개되지 않는다(검수 P2-01).
+ */
 export async function moderateSong(admin: SessionUser, id: string, input: z.infer<typeof moderationSchema>) {
-  const s = await db().song.findUnique({ where: { id } });
-  if (!s) throw notFound("찾을 수 없는 곡이에요.");
-  const to = input.to === "taken-down" ? "taken_down" : "active";
-  if (s.moderationStatus === to) throw new ApiError(409, "NO_CHANGE", "이미 같은 상태예요.");
-  const updated = await db().$transaction(async (tx) => {
-    const u = await tx.song.update({ where: { id }, data: { moderationStatus: to } });
-    await writeAudit({ actor: admin, action: "song.moderate", targetType: "song", targetId: id, fromState: s.moderationStatus, toState: to, reason: input.reason }, tx);
-    await notify(tx, s.creatorId, "report", to === "taken_down" ? `'${s.title}'이(가) 운영 정책에 따라 게시중단됐어요: ${input.reason}` : `'${s.title}'이(가) 다시 공개됐어요.`, `/my/songs/${s.id}`);
-    return u;
+  const exists = await db().song.findUnique({ where: { id }, select: { id: true } });
+  if (!exists) throw notFound("찾을 수 없는 곡이에요.");
+  const hide = input.to === "taken-down";
+  const { updated, result } = await db().$transaction(async (tx) => {
+    await lockSong(tx, id);
+    const s = await tx.song.findUniqueOrThrow({ where: { id } });
+    if (s.adminHidden === hide) {
+      throw new ApiError(
+        409,
+        "NO_CHANGE",
+        hide ? "이미 운영자가 숨긴 곡이에요." : "운영자가 직접 숨긴 곡이 아니에요. 신고로 내려간 경우 신고 처리에서 해소해야 해요.",
+      );
+    }
+    await tx.song.update({ where: { id }, data: { adminHidden: hide } });
+    await writeAudit({ actor: admin, action: hide ? "song.admin-hide" : "song.admin-unhide", targetType: "song", targetId: id, reason: input.reason }, tx);
+    const result = await recomputeSong(tx, admin, id, input.reason, { adminAction: hide ? "hide" : "unhide" });
+    await notify(
+      tx,
+      s.creatorId,
+      "report",
+      hide
+        ? `'${s.title}'이(가) 운영 정책에 따라 게시중단됐어요: ${input.reason}`
+        : result.isPublic
+          ? `'${s.title}'이(가) 다시 공개됐어요.`
+          : `'${s.title}'의 운영자 숨김이 풀렸어요. 다만 ${result.blockers.join(", ")} 때문에 아직 공개되지 않아요.`,
+      `/my/songs/${s.id}`,
+    );
+    return { updated: await tx.song.findUniqueOrThrow({ where: { id } }), result };
   });
-  return toSong(updated, { privileged: true });
+  return { ...toSong(updated, { privileged: true, sanctions: { adminHidden: updated.adminHidden, openTakedowns: result.openTakedowns } }), moderation: { isPublic: result.isPublic, blockers: result.blockers } };
 }
 
 /* ---------- 커버 ---------- */
 export async function listCovers(status?: "valid" | "reported" | "removed") {
   const rows = await db().cover.findMany({ where: status ? { status } : {}, orderBy: { createdAt: "desc" }, take: 200, include: { song: { select: { id: true, title: true, number: true } } } });
   return {
-    covers: rows.map((c) => ({ ...toCover(c), song: c.song })),
+    covers: rows.map((c) => ({ ...toCover(c, { privileged: true }), song: c.song })),
     users: await usersByIds(rows.map((c) => c.singerId)),
   };
 }
 
 export const coverModerationSchema = z.object({ to: z.enum(["valid", "removed"]), reason: reasonRequired });
 
+/** 운영자 직접 내림/내림 해제(adminRemoved). 최종 상태는 남은 신고까지 합쳐 다시 계산한다 */
 export async function moderateCover(admin: SessionUser, id: string, input: z.infer<typeof coverModerationSchema>) {
-  const c = await db().cover.findUnique({ where: { id } });
-  if (!c) throw notFound("찾을 수 없는 커버예요.");
-  if (c.status === input.to) throw new ApiError(409, "NO_CHANGE", "이미 같은 상태예요.");
-  const updated = await db().$transaction(async (tx) => {
-    const u = await tx.cover.update({ where: { id }, data: { status: input.to } });
-    await writeAudit({ actor: admin, action: "cover.moderate", targetType: "cover", targetId: id, fromState: c.status, toState: input.to, reason: input.reason }, tx);
-    return u;
+  const exists = await db().cover.findUnique({ where: { id }, select: { id: true } });
+  if (!exists) throw notFound("찾을 수 없는 커버예요.");
+  const remove = input.to === "removed";
+  const { updated, result } = await db().$transaction(async (tx) => {
+    await lockCover(tx, id);
+    const c = await tx.cover.findUniqueOrThrow({ where: { id } });
+    if (c.adminRemoved === remove) {
+      throw new ApiError(409, "NO_CHANGE", remove ? "이미 운영자가 내린 커버예요." : "운영자가 직접 내린 커버가 아니에요. 신고로 내려간 경우 신고 처리에서 해소해야 해요.");
+    }
+    await tx.cover.update({ where: { id }, data: { adminRemoved: remove } });
+    await writeAudit({ actor: admin, action: remove ? "cover.admin-remove" : "cover.admin-restore", targetType: "cover", targetId: id, reason: input.reason }, tx);
+    const result = await recomputeCover(tx, admin, id, input.reason, { adminAction: remove ? "remove" : "restore" });
+    return { updated: await tx.cover.findUniqueOrThrow({ where: { id } }), result };
   });
-  return toCover(updated);
+  return { ...toCover(updated, { privileged: true }), moderation: { isPublic: result.isPublic, blockers: result.blockers } };
 }
 
 /* ---------- 챌린지 ---------- */

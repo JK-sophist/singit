@@ -12,6 +12,8 @@
 | `20261214135135_init` | 전체 테이블·열거형·색인, `AuditLog` UPDATE/DELETE 금지 트리거 |
 | `20261214135612_song_audio_optional` | 시연 곡처럼 음원 레코드가 없는 곡 허용(`Song.audioId` 선택) |
 | `20261214140836_cover_video_key` | 같은 영상 판정용 `Cover.videoKey`, `(songId, videoKey)` 고유 |
+| `20261215010000_moderation_sources` | (검수 P2-01) `Song.adminHidden`, `Cover.adminRemoved`. 기존 데이터: 신고 근거 없이 내려간 곡·커버는 운영자 숨김/내림으로 표시. 게시중단·소명 중 신고가 남았는데 공개 상태인 곡·커버는 비공개로, 검토 중 신고가 있는 유효 커버는 신고 검토 중으로 **더 엄격한 쪽으로만** 정정하고 정정마다 감사 로그(행위자 ‘시스템’, `meta.migration`)를 남긴다. 공개로 바꾸는 정정은 하지 않는다 |
+| `20261215010100_cover_consent` | (검수 P2-02) 열거형 `CoverConsent`(agreed / legacy-unknown), `Cover.consent`(기본값 없음)·`consentAt`·`consentTerms`·`consentTermsSha256`. 기존 커버는 모두 `legacy-unknown`이고 시각·조건은 비움(등록 시각으로 꾸며 넣지 않음). CHECK: `agreed`면 시각·조건·해시 필수 |
 
 적용: `bash scripts/db.sh migrate`(개발 DB) / `migrate-test`(검사 DB). `start.sh`·`test.sh`가 자동 실행한다.
 **스키마 변경은 새 마이그레이션으로만** 한다. 기존 마이그레이션 수정·삭제, `migrate reset`(데이터 삭제)은 하지 않는다.
@@ -34,6 +36,8 @@
 
 ## 공개 판단
 - 공개 곡 = `rightsStatus = confirmed` AND `moderationStatus = active` (서버 `services/common.ts`, 화면 `isPublic`과 같은 규칙).
+- `moderationStatus`·`Cover.status`는 **파생 값**이다(P2-01). 제재 원인(곡: `adminHidden`, 상태가 taken-down·appealed인 신고 / 커버: `adminRemoved`, 같은 신고, reviewing 신고)에서 `src/server/services/moderation.ts`가 같은 트랜잭션 안에서 다시 계산하고, 바뀌면 감사 로그 `song.moderate`/`cover.moderate`를 남긴다. 계산 전 `SELECT … FOR UPDATE`로 대상 행을 잠가 동시 처리를 직렬화한다.
+- 커버 동의 기록: `consent = agreed`면 `consentAt`(서버 UTC)·`consentTerms`(당시 곡의 커버 조건 원문)·`consentTermsSha256`. 사용자는 `singerId`.
 - 목소리 수 = 공개 곡의 `status = valid` 커버 수.
 - 참여 가능 챌린지 = `status = open` AND `deadline > 서버 현재 시각`. 마감이 지난 open은 조회 시 closed로 전이(감사 로그 기록).
 

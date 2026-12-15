@@ -57,7 +57,7 @@ export function PageScreen({
 }
 
 /** 검정 프레임 안 파란 목록 판 */
-export function BluePanel({ title, count, children, action, id }: { title?: ReactNode; count?: number; children: ReactNode; action?: ReactNode; id?: string }) {
+export function BluePanel({ title, count, children, action, id }: { title?: ReactNode; count?: number | string; children: ReactNode; action?: ReactNode; id?: string }) {
   return (
     <section className="machine-screen mb-3 lg:mb-5" aria-labelledby={id}>
       <div className="rounded-[9px] bg-blue px-3 pb-3 pt-3 text-white lg:px-6 lg:pb-5 lg:pt-5">

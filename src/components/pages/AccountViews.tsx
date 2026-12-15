@@ -551,7 +551,8 @@ export function MySongView({ params }: { params: Promise<{ id: string }> }) {
   const hidden = hiddenReason(song);
   const lastReject = [...song.rightsLog].reverse().find((l) => l.to === "rejected");
   const reports = remote.data?.reports ?? [];
-  const takedown = reports.filter((r) => r.status === "taken-down" || r.status === "appealed").at(0);
+  // 게시중단·소명 중인 신고 전부(하나만 해소돼도 나머지가 남으면 비공개 유지 — 검수 P2-01)
+  const sanctionReports = reports.filter((r) => r.status === "taken-down" || r.status === "appealed");
   const canResubmit = song.rightsStatus === "rejected" || song.rightsStatus === "pending";
 
   const submit = async (e: React.FormEvent) => {
@@ -630,9 +631,21 @@ export function MySongView({ params }: { params: Promise<{ id: string }> }) {
             {hidden === "taken-down" && (
               <>
                 <p className="text-[16px]" data-testid="my-song-reason">
-                  {takedown ? `신고(${takedown.reason}) 처리 결과 게시중단됐어요.` : "운영 정책에 따라 게시중단됐어요."} 이의가 있으면 소명해 다시 검토받을 수 있어요.
+                  {sanctionReports.length > 0 ? `신고 처리 결과 게시중단됐어요.` : "운영 정책에 따라 게시중단됐어요."} 아래 처리가 모두 해소돼야 다시 공개돼요.
                 </p>
-                {takedown && <AppealBox report={takedown} label="이 곡" onDone={remote.reload} />}
+                <ul className="mt-2 space-y-1.5 text-[15px]" data-testid="my-song-sanctions">
+                  {song.sanctions?.adminHidden && <li>운영자 직접 숨김: 운영자가 해제해야 공개돼요.</li>}
+                  {sanctionReports.map((r) => (
+                    <li key={r.id}>
+                      신고({r.reason}): {r.status === "appealed" ? "소명 검토 중" : "게시중단, 소명할 수 있어요"}
+                    </li>
+                  ))}
+                </ul>
+                {sanctionReports
+                  .filter((r) => r.status === "taken-down")
+                  .map((r) => (
+                    <AppealBox key={r.id} report={r} label={`이 곡(신고: ${r.reason})`} onDone={remote.reload} />
+                  ))}
               </>
             )}
             {hidden === "rights-rejected" && (

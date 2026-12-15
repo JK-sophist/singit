@@ -8,12 +8,18 @@ import { apiFetch, errorText } from "@/lib/api";
 import { useStore, userById, type Bundle } from "@/lib/store";
 import { BluePanel, EmptyState, PageScreen, RowLink } from "../ui";
 
+/** 커버 상태 정의는 홈 필터·서버와 같다: 모집 중 = 커버를 받는 곡(첫 커버 대기 포함), 첫 커버 대기 = 받는 곡 중 유효 커버 0개, 모집 마감 = 받지 않는 곡 */
 const STATUS: { key: "" | CoverState; label: string }[] = [
   { key: "", label: "모든 상태" },
   { key: "waiting-first", label: "첫 커버 대기" },
   { key: "recruiting", label: "커버 모집 중" },
   { key: "closed", label: "모집 마감" },
 ];
+
+/** 한 번에 받는 곡 수. 더 있으면 '더 보기'로 이어서 받는다(서버가 조건을 모두 적용한 뒤 자름) */
+export const EXPLORE_PAGE_SIZE = 50;
+
+type SearchPage = Bundle & { page: { nextCursor: number | null } };
 
 export function ExploreView() {
   const params = useSearchParams();
@@ -23,15 +29,17 @@ export function ExploreView() {
   const covers = useStore((s) => s.covers);
   const hydrated = useStore((s) => s.hydrated);
   const merge = useStore((s) => s.merge);
-  // 서버가 돌려준 검색 결과(곡 id 목록). 커버 상태 필터는 받은 커버로 화면에서 거른다
-  const [found, setFound] = useState<{ key: string; ids: string[] } | null>(null);
+  // 서버가 조건(검색어·장르·커버 상태)을 모두 적용해 돌려준 결과(곡 id, 번호순). 화면에서 다시 거르지 않는다
+  const [found, setFound] = useState<{ key: string; ids: string[]; nextCursor: number | null } | null>(null);
+  const [moreState, setMoreState] = useState<{ loading: boolean; error: string }>({ loading: false, error: "" });
   const [searchError, setSearchError] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
   // 입력은 즉시 반영되도록 로컬 상태로 두고, URL은 공유·뒤로가기용으로만 동기화
   const [q, setQ] = useState(() => params.get("q") ?? "");
   const genre = params.get("genre") ?? "";
-  const status = (params.get("status") ?? "") as "" | CoverState;
+  const rawStatus = params.get("status") ?? "";
+  const status = (STATUS.some((x) => x.key === rawStatus) ? rawStatus : "") as "" | CoverState;
 
   useEffect(() => {
     if (params.get("focus") === "search") inputRef.current?.focus();
@@ -47,19 +55,26 @@ export function ExploreView() {
   };
 
   const term = q.trim().slice(0, 60);
-  const key = `${term}\u0000${genre}`;
+  const key = `${term}\u0000${genre}\u0000${status}`;
+  const queryFor = (cursor?: number) => {
+    const qs = new URLSearchParams({ limit: String(EXPLORE_PAGE_SIZE) });
+    if (term) qs.set("q", term);
+    if (genre) qs.set("genre", genre);
+    if (status) qs.set("status", status);
+    if (cursor !== undefined) qs.set("cursor", String(cursor));
+    return `/api/songs?${qs.toString()}`;
+  };
   useEffect(() => {
     if (!hydrated) return;
     const ctrl = new AbortController();
-    const qs = new URLSearchParams({ limit: "200" });
-    if (term) qs.set("q", term);
-    if (genre) qs.set("genre", genre);
+    const url = queryFor();
     // 입력 중에는 잠깐 기다렸다가 한 번만 요청한다
     const t = window.setTimeout(() => {
-      apiFetch<Bundle>(`/api/songs?${qs.toString()}`, { signal: ctrl.signal })
+      apiFetch<SearchPage>(url, { signal: ctrl.signal })
         .then((b) => {
           merge(b);
-          setFound({ key, ids: (b.songs ?? []).map((s) => s.id) });
+          setFound({ key, ids: (b.songs ?? []).map((s) => s.id), nextCursor: b.page?.nextCursor ?? null });
+          setMoreState({ loading: false, error: "" });
           setSearchError("");
         })
         .catch((e) => {
@@ -70,14 +85,31 @@ export function ExploreView() {
       ctrl.abort();
       window.clearTimeout(t);
     };
-  }, [hydrated, term, genre, key, merge]);
+    // queryFor는 term·genre·status로만 결정된다(key에 포함)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, key, merge]);
+
+  const loadMore = async () => {
+    if (!found || found.nextCursor === null || moreState.loading) return;
+    const forKey = found.key;
+    setMoreState({ loading: true, error: "" });
+    try {
+      const b = await apiFetch<SearchPage>(queryFor(found.nextCursor));
+      merge(b);
+      setFound((cur) =>
+        cur && cur.key === forKey ? { key: forKey, ids: [...cur.ids, ...(b.songs ?? []).map((s) => s.id).filter((id) => !cur.ids.includes(id))], nextCursor: b.page?.nextCursor ?? null } : cur,
+      );
+      setMoreState({ loading: false, error: "" });
+    } catch (e) {
+      setMoreState({ loading: false, error: errorText(e) });
+    }
+  };
 
   const loading = !found || found.key !== key;
   const results = (found?.ids ?? [])
     .map((id) => songs.find((s) => s.id === id))
-    .filter((s): s is NonNullable<typeof s> => !!s && isPublic(s))
-    .filter((s) => (status ? coverState(s, covers) === status : true))
-    .sort((a, b) => a.number - b.number);
+    .filter((s): s is NonNullable<typeof s> => !!s && isPublic(s));
+  const hasMore = !loading && found?.nextCursor != null;
 
   return (
     <PageScreen title="곡 찾기" back={false} meta="곡명, 창작자, 가사, 곡 번호로 찾을 수 있어요." wide>
@@ -132,9 +164,9 @@ export function ExploreView() {
         </div>
       </form>
 
-      <BluePanel title="검색 결과" count={loading ? undefined : results.length} id="explore-results">
+      <BluePanel title="검색 결과" count={loading ? undefined : hasMore ? `${results.length}+` : results.length} id="explore-results">
         <p className="sr-only" role="status" aria-live="polite">
-          {loading ? "찾는 중" : `${results.length}곡 찾았어요`}
+          {loading ? "찾는 중" : hasMore ? `${results.length}곡을 보여 주고 있어요. 더 있어요` : `${results.length}곡 찾았어요`}
         </p>
         {searchError ? (
           <EmptyState>
@@ -142,7 +174,7 @@ export function ExploreView() {
           </EmptyState>
         ) : loading && !found ? (
           <EmptyState>곡을 찾는 중…</EmptyState>
-        ) : results.length === 0 ? (
+        ) : results.length === 0 && !hasMore ? (
           <EmptyState
             action={
               <button
@@ -187,6 +219,18 @@ export function ExploreView() {
               );
             })}
           </ul>
+        )}
+        {hasMore && !searchError && (
+          <div className="mt-4 flex flex-col items-center gap-2">
+            <button type="button" className="btn-key min-w-[160px]" onClick={() => void loadMore()} disabled={moreState.loading} data-testid="explore-more">
+              {moreState.loading ? "불러오는 중…" : "더 보기"}
+            </button>
+            {moreState.error && (
+              <p role="alert" className="text-[14px] font-semibold text-yellow">
+                {moreState.error}
+              </p>
+            )}
+          </div>
         )}
       </BluePanel>
     </PageScreen>

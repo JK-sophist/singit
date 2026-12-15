@@ -1,12 +1,13 @@
 /** 신고·게시중단·소명. 신고 접수만으로 게시물이 내려가지 않는다. 처리는 운영자만, 모든 처리는 감사 로그에 남는다. */
 import { z } from "zod";
-import type { Prisma, Report as DbReport } from "@/generated/prisma/client";
+import type { Report as DbReport } from "@/generated/prisma/client";
 import { writeAudit } from "../audit";
 import { db } from "../db";
 import { ApiError, conflict, forbidden, notFound } from "../errors";
 import { REPORT_REASON_KEY, toReport } from "../serialize";
 import type { SessionUser } from "../session";
 import { canSeeSong, notify } from "./common";
+import { lockCover, lockSong, recomputeCover, recomputeSong } from "./moderation";
 
 const clean = (max: number) => z.string().trim().max(max).refine((s) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(s), "쓸 수 없는 문자가 있어요.");
 
@@ -19,10 +20,19 @@ export const reportSchema = z.object({
 
 export const appealSchema = z.object({ text: clean(1000).pipe(z.string().min(5, "소명 내용을 5자 이상 적어 주세요.")) });
 
-export const reportActionSchema = z.object({
-  action: z.enum(["review", "takedown", "dismiss", "restore", "uphold"]),
-  reason: clean(300).optional().default(""),
-});
+/** 판단 근거가 필요한 처리(게시중단·기각·소명 수용·소명 기각)는 사유 필수. '검토 시작'만 선택(소명 요청 안내 문구가 대신함). 검수 P2-05 */
+export const REASON_REQUIRED_ACTIONS = ["takedown", "dismiss", "restore", "uphold"] as const;
+export const REASON_MIN = 2;
+export const reportActionSchema = z
+  .object({
+    action: z.enum(["review", "takedown", "dismiss", "restore", "uphold"], { message: "알 수 없는 처리예요." }),
+    reason: clean(300).optional().default(""),
+  })
+  .superRefine((v, ctx) => {
+    if ((REASON_REQUIRED_ACTIONS as readonly string[]).includes(v.action) && v.reason.length < REASON_MIN) {
+      ctx.addIssue({ code: "custom", path: ["reason"], message: "처리 사유를 2자 이상 적어 주세요. 당사자 이력과 기록에 남아요." });
+    }
+  });
 
 const ACTION_LABEL = {
   review: "검토 시작, 당사자에게 소명 요청",
@@ -116,53 +126,47 @@ const ALLOWED: Record<z.infer<typeof reportActionSchema>["action"], { from: DbRe
   uphold: { from: ["appealed"], to: "taken_down" },
 };
 
-/** 운영자 신고 처리 */
+/** 운영자 신고 처리. 신고 상태를 바꾼 뒤 게시물의 최종 상태를 남은 제재 전체로 다시 계산한다(검수 P2-01) */
 export async function actOnReport(admin: SessionUser, id: string, input: z.infer<typeof reportActionSchema>) {
-  const r = await db().report.findUnique({ where: { id } });
-  if (!r) throw notFound("찾을 수 없는 신고예요.");
+  const r0 = await db().report.findUnique({ where: { id } });
+  if (!r0) throw notFound("찾을 수 없는 신고예요.");
   const rule = ALLOWED[input.action];
-  if (!rule.from.includes(r.status)) throw new ApiError(409, "INVALID_TRANSITION", "지금 상태에서는 할 수 없는 처리예요.");
-  const owner = await targetOwner(r);
+  const owner = await targetOwner(r0);
   const reasonText = input.reason ? `${ACTION_LABEL[input.action]}: ${input.reason}` : ACTION_LABEL[input.action];
-  const updated = await db().$transaction(async (tx) => {
+  const { updated, target } = await db().$transaction(async (tx) => {
+    // 같은 게시물의 다른 처리와 한 줄로 세운다. 잠근 뒤 신고 상태를 다시 읽어 판단한다
+    if (r0.songId) await lockSong(tx, r0.songId);
+    if (r0.coverId) await lockCover(tx, r0.coverId);
+    const r = await tx.report.findUniqueOrThrow({ where: { id } });
+    if (!rule.from.includes(r.status)) throw new ApiError(409, "INVALID_TRANSITION", "지금 상태에서는 할 수 없는 처리예요. 새로고침해 주세요.");
     const res = await tx.report.updateMany({ where: { id, status: r.status }, data: { status: rule.to } });
     if (res.count !== 1) throw new ApiError(409, "STALE", "그 사이 처리 상태가 바뀌었어요. 새로고침해 주세요.");
-    await applyTargetEffect(tx, admin, r, input.action, reasonText);
     await writeAudit({ actor: admin, action: `report.${input.action}`, targetType: "report", targetId: id, fromState: r.status, toState: rule.to, reason: reasonText }, tx);
-    if (owner && (input.action === "takedown" || input.action === "restore" || input.action === "uphold")) {
+    const meta = { reportId: id, reportAction: input.action };
+    const target = r.songId
+      ? await recomputeSong(tx, admin, r.songId, reasonText, meta)
+      : r.coverId
+        ? await recomputeCover(tx, admin, r.coverId, reasonText, meta)
+        : null;
+    if (owner && target && (input.action === "takedown" || input.action === "restore" || input.action === "uphold")) {
+      // '소명 수용'과 '실제 공개'를 구분해 알린다
       const text =
         input.action === "takedown"
-          ? `${owner.title}이(가) 신고 처리 결과 게시중단됐어요. MY에서 소명할 수 있어요.`
+          ? `${owner.title}이(가) 신고 처리 결과 게시중단됐어요. 사유: ${input.reason}. MY에서 소명할 수 있어요.`
           : input.action === "restore"
-            ? `${owner.title} 소명이 받아들여져 다시 공개됐어요.`
-            : `${owner.title} 소명을 검토했지만 게시중단을 유지해요.`;
+            ? target.isPublic
+              ? `${owner.title} 소명이 받아들여져 다시 공개됐어요.`
+              : `${owner.title} 소명이 받아들여졌어요. 다만 ${target.blockers.join(", ")} 때문에 아직 공개되지 않아요.`
+            : `${owner.title} 소명을 검토했지만 게시중단을 유지해요. 사유: ${input.reason}`;
       await notify(tx, owner.ownerId, "report", text, owner.href);
     }
-    return tx.report.findUniqueOrThrow({ where: { id } });
+    return { updated: await tx.report.findUniqueOrThrow({ where: { id } }), target };
   });
-  return (await reportDtos([updated]))[0];
-}
-
-async function applyTargetEffect(tx: Prisma.TransactionClient, admin: SessionUser, r: DbReport, action: string, reason: string) {
-  if (r.coverId) {
-    const c = await tx.cover.findUniqueOrThrow({ where: { id: r.coverId } });
-    const to =
-      action === "review" ? (c.status === "valid" ? "reported" : null)
-      : action === "takedown" ? "removed"
-      // 기각은 '검토 중' 표시만 되돌린다. 다른 처리로 이미 내려간 커버를 다시 노출하지 않는다.
-      : action === "dismiss" ? (c.status === "reported" ? "valid" : null)
-      : action === "restore" ? "valid"
-      : null;
-    if (to && to !== c.status) {
-      await tx.cover.update({ where: { id: c.id }, data: { status: to } });
-      await writeAudit({ actor: admin, action: "cover.moderate", targetType: "cover", targetId: c.id, fromState: c.status, toState: to, reason, meta: { reportId: r.id } }, tx);
-    }
-  } else if (r.songId) {
-    const s = await tx.song.findUniqueOrThrow({ where: { id: r.songId } });
-    const to = action === "takedown" ? "taken_down" : action === "restore" ? "active" : null;
-    if (to && to !== s.moderationStatus) {
-      await tx.song.update({ where: { id: s.id }, data: { moderationStatus: to } });
-      await writeAudit({ actor: admin, action: "song.moderate", targetType: "song", targetId: s.id, fromState: s.moderationStatus, toState: to, reason, meta: { reportId: r.id } }, tx);
-    }
-  }
+  const dto = (await reportDtos([updated]))[0];
+  return {
+    ...dto,
+    target: target
+      ? { state: "to" in target ? (target.to === "taken_down" ? "taken-down" : target.to) : null, isPublic: target.isPublic, blockers: target.blockers }
+      : null,
+  };
 }

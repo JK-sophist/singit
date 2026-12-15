@@ -129,7 +129,8 @@ export function SingView({ params }: { params: Promise<{ id: string }> }) {
     try {
       // 서버가 주소 형식·중복·챌린지 상태(서버 시각)를 다시 검사한다
       const cover = await apiFetch<Cover>("/api/covers", {
-        json: { songId: song.id, url: check.normalized, note: note.trim().slice(0, 200), challengeId: joined?.id ?? null },
+        // agree: 체크박스 값을 그대로 보낸다(서버가 true만 받는다). agreedTerms: 화면에 보여 준 커버 조건 — 그 사이 바뀌었으면 서버가 거부
+        json: { songId: song.id, url: check.normalized, note: note.trim().slice(0, 200), challengeId: joined?.id ?? null, agree, agreedTerms: song.rights.coverTerms },
       });
       merge({ covers: [cover] });
       setDone({ first, challengeTitle: joined?.title ?? null });
@@ -137,7 +138,14 @@ export function SingView({ params }: { params: Promise<{ id: string }> }) {
     } catch (err) {
       const f = err instanceof ApiClientError ? err.fields : {};
       const msg = err instanceof ApiClientError ? err.message : "잠시 후 다시 시도해 주세요.";
-      if (f.challengeId) {
+      if (f.agree) {
+        setErrors({ agree: f.agree });
+        if (err instanceof ApiClientError && err.code === "TERMS_CHANGED") {
+          setAgree(false);
+          remote.reload();
+        }
+        document.getElementById(`${uid}-agree`)?.focus();
+      } else if (f.challengeId) {
         setErrors({ challenge: `${f.challengeId} 다른 챌린지를 고르거나 '챌린지 없이 등록'을 고르세요.` });
         remote.reload();
         document.getElementById(`${uid}-ch`)?.focus();

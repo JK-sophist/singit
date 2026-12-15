@@ -5,7 +5,7 @@
 #   bash scripts/db.sh down       컨테이너 정지(데이터 볼륨은 유지)
 #   bash scripts/db.sh status     상태
 #   bash scripts/db.sh migrate    마이그레이션 적용(prisma migrate deploy, .env의 DATABASE_URL)
-#   bash scripts/db.sh migrate-test  검사용 DB에 마이그레이션 적용(.env의 TEST_DATABASE_URL)
+#   bash scripts/db.sh migrate-test  검사용 DB에 마이그레이션 적용(환경변수 또는 .env의 TEST_DATABASE_URL, 없으면 생성)
 #   bash scripts/db.sh seed-demo  시연 데이터 넣기(isDemo로 표시, 이미 있으면 건너뜀)
 # 데이터 볼륨을 지우는 명령은 일부러 두지 않았다(데이터 삭제는 사용자 승인 사항).
 set -euo pipefail
@@ -49,8 +49,15 @@ case "${1:-status}" in
     npx prisma migrate deploy
     ;;
   migrate-test)
-    url=$(grep -E '^TEST_DATABASE_URL=' .env | cut -d= -f2-)
+    # 환경변수 TEST_DATABASE_URL이 있으면 그것을(별도 검사 DB), 없으면 .env 값을 쓴다
+    url=${TEST_DATABASE_URL:-$(grep -E '^TEST_DATABASE_URL=' .env | cut -d= -f2-)}
     [ -n "$url" ] || { echo "[db] .env에 TEST_DATABASE_URL이 없습니다." >&2; exit 1; }
+    name=${url##*/}; name=${name%%\?*}
+    [[ "$name" =~ ^singit(_[a-z0-9]+)*_test$ ]] || { echo "[db] 검사용 DB 이름은 singit_…_test 형식이어야 합니다." >&2; exit 1; }
+    if ! docker exec "$CONTAINER" psql -U singit -d singit -tAc "SELECT 1 FROM pg_database WHERE datname='$name'" | grep -q 1; then
+      docker exec "$CONTAINER" createdb -U singit "$name"
+      echo "[db] 검사용 DB $name 생성"
+    fi
     DATABASE_URL="$url" npx prisma migrate deploy
     ;;
   seed-demo)

@@ -1,0 +1,12 @@
+{
+  "P2-01 곡: B 게시중단 남은 채 A만 소명 수용 → 비회원 상세 HTTP": 200,
+  "P2-01 곡: B 상태": "taken-down",
+  "P2-01 운영자 숨김 곡에 신고 접수": "POST /api/reports → 404 {\"ok\":false,\"err",
+  "P2-01 커버: 검토 중 2건 중 1건 기각 후 커버 상태": "valid",
+  "P2-02 agree 없이 POST /api/covers HTTP": 201,
+  "P2-02 agree:false HTTP": 201,
+  "P2-04 waiting-first&limit=1 결과(기대 B)": [],
+  "P2-05 사유 없이 takedown HTTP": 200,
+  "P2-05 공백 사유 dismiss HTTP": 200,
+  "buildId": "x4SZBMaPGkRxXbsSPCAT3"
+}

@@ -84,6 +84,7 @@ export interface SongDto {
   rightsStatus: string;
   moderationStatus: string;
   coverPolicy: string;
+  audioUrl?: string | null;
   integrity: { sha256: string; registeredAt: string; clock: string };
 }
 
@@ -150,7 +151,7 @@ export function youtubeUrl(): string {
 }
 
 export async function addCover(singer: TestUser, songId: string, challengeId?: string) {
-  return singer.api.post<{ id: string }>("/api/covers", { songId, url: youtubeUrl(), note: "", challengeId: challengeId ?? null });
+  return singer.api.post<{ id: string }>("/api/covers", { songId, url: youtubeUrl(), note: "", challengeId: challengeId ?? null, agree: true });
 }
 
 export { demoPassword };

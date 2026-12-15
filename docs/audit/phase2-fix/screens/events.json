@@ -1,0 +1,98 @@
+{
+  "buildId": "dQLsnwL-uie4tF8yW86hs",
+  "database": "ok",
+  "intended": [
+    {
+      "viewport": "m360",
+      "screen": "queue-save-error",
+      "kind": "intended",
+      "detail": "HTTP 500 PUT /api/me/queue"
+    },
+    {
+      "viewport": "m360",
+      "screen": "queue-401",
+      "kind": "intended",
+      "detail": "HTTP 401 PUT /api/me/queue"
+    },
+    {
+      "viewport": "m360",
+      "screen": "anon-hidden-song",
+      "kind": "intended",
+      "detail": "HTTP 404 GET /api/songs/cmxo0izxj0008edq9u24l7q1n"
+    },
+    {
+      "viewport": "m390",
+      "screen": "queue-save-error",
+      "kind": "intended",
+      "detail": "HTTP 500 PUT /api/me/queue"
+    },
+    {
+      "viewport": "m390",
+      "screen": "queue-401",
+      "kind": "intended",
+      "detail": "HTTP 401 PUT /api/me/queue"
+    },
+    {
+      "viewport": "m390",
+      "screen": "anon-hidden-song",
+      "kind": "intended",
+      "detail": "HTTP 404 GET /api/songs/cmxo0izxj0008edq9u24l7q1n"
+    },
+    {
+      "viewport": "m430",
+      "screen": "queue-save-error",
+      "kind": "intended",
+      "detail": "HTTP 500 PUT /api/me/queue"
+    },
+    {
+      "viewport": "m430",
+      "screen": "queue-401",
+      "kind": "intended",
+      "detail": "HTTP 401 PUT /api/me/queue"
+    },
+    {
+      "viewport": "m430",
+      "screen": "anon-hidden-song",
+      "kind": "intended",
+      "detail": "HTTP 404 GET /api/songs/cmxo0izxj0008edq9u24l7q1n"
+    },
+    {
+      "viewport": "t768",
+      "screen": "queue-save-error",
+      "kind": "intended",
+      "detail": "HTTP 500 PUT /api/me/queue"
+    },
+    {
+      "viewport": "t768",
+      "screen": "queue-401",
+      "kind": "intended",
+      "detail": "HTTP 401 PUT /api/me/queue"
+    },
+    {
+      "viewport": "t768",
+      "screen": "anon-hidden-song",
+      "kind": "intended",
+      "detail": "HTTP 404 GET /api/songs/cmxo0izxj0008edq9u24l7q1n"
+    },
+    {
+      "viewport": "pc1440",
+      "screen": "queue-save-error",
+      "kind": "intended",
+      "detail": "HTTP 500 PUT /api/me/queue"
+    },
+    {
+      "viewport": "pc1440",
+      "screen": "queue-401",
+      "kind": "intended",
+      "detail": "HTTP 401 PUT /api/me/queue"
+    },
+    {
+      "viewport": "pc1440",
+      "screen": "anon-hidden-song",
+      "kind": "intended",
+      "detail": "HTTP 404 GET /api/songs/cmxo0izxj0008edq9u24l7q1n"
+    }
+  ],
+  "cancelled": [],
+  "unexpected": []
+}
