@@ -130,3 +130,7 @@
 ## Codex 수정 검증(V-01~03) 대응 후 (2026-12-15)
 - `source .run/p2fix-env.sh && bash scripts/test.sh` 종료코드 0, **214 passed**(unit 66 · api 35 · mobile-390 82 · pc-1440 31), BUILD_ID `BLGer3LvSjPOIYLB3sJ4j`
 - 새 회귀: `tests/unit/queue-sync.spec.ts`(계정 전환·재로그인 저장 동기화 5개), `phase2-fixes` API `OWNER_MISMATCH`, E2E 계정 전환 강화. 자세한 내용 `docs/audit/CLAUDE_PHASE2_VERIFICATION_FIX_REPORT.md`
+
+## Codex 재검수(RV-01) 대응 후 (2026-12-17)
+- `source .run/rv01-env.sh && bash scripts/test.sh`(새 검사 DB `singit_rv01_test`) 종료코드 0, **222 passed**(unit 73 · api 35 · mobile-390 83 · pc-1440 31), BUILD_ID `2EfFkcoAVqQMU6N5K1AJz`
+- 새 회귀: 단위 7개(계정 여러 번 전환), 브라우저 1개(A→B→A, 곡 ID·순서 비교). 자세한 내용 `docs/audit/CLAUDE_PHASE2_RECHECK_FIX_REPORT.md`

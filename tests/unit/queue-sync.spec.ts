@@ -158,3 +158,112 @@ test("A의 붙잡힌 요청이 B 세션으로 도착해도(쿠키를 보낼 때 
   expect(store.getState().queue).toEqual(["song-B0", "song-B"]);
   expect(store.getState().queueSync.status).toBe("idle");
 });
+
+/* ---------- 재검수 RV-01: 계정을 여러 번 오가도 같은 계정의 저장 순서를 지킨다 ---------- */
+for (const oldA of ["성공", "실패"] as const) {
+  for (const midB of ["성공", "실패"] as const) {
+    test(`A→B→A: 옛 A 저장 ${oldA}, B 저장 ${midB} → 최신 A 예약은 옛 A가 끝난 뒤 저장되고 그 전에는 '저장 중'`, async () => {
+      server.A = ["a0"];
+      server.B = ["b0"];
+      await login("A");
+      const a = hold("A", oldA === "실패");
+      store.getState().toggleQueue("a-old");
+      await sleep(SETTLE);
+      await logout();
+      await login("B");
+      const b = hold("B", midB === "실패");
+      store.getState().toggleQueue("b-new");
+      await sleep(SETTLE);
+      b.release();
+      await sleep(50);
+      expect(server.B).toEqual(midB === "성공" ? ["b0", "b-new"] : ["b0"]);
+      expect(store.getState().queueSync.status).toBe(midB === "성공" ? "idle" : "error");
+      await logout();
+      await login("A");
+      store.getState().toggleQueue("a-new");
+      expect(store.getState().queueSync.status).toBe("saving"); // 저장 타이머가 돌기 전에도 idle로 보이지 않는다
+      await sleep(SETTLE);
+      expect(writes.filter((w) => w.account === "A").map((w) => w.songIds)).toEqual([["a0", "a-old"]]);
+      expect(store.getState().queueSync.status).toBe("saving");
+      a.release();
+      await sleep(SETTLE);
+      expect(writes.filter((w) => w.account === "A").map((w) => w.songIds)).toEqual([["a0", "a-old"], ["a0", "a-new"]]);
+      expect(server.A).toEqual(["a0", "a-new"]);
+      expect(store.getState().queue).toEqual(["a0", "a-new"]);
+      expect(store.getState().queueSync).toEqual({ status: "idle", message: null, saved: ["a0", "a-new"] });
+    });
+  }
+}
+
+test("A→B→A→B: 두 계정 모두 옛 저장이 남아 있어도 B의 최신 예약은 옛 B 요청만 기다리고, 늦은 A가 B를 바꾸지 않는다", async () => {
+  server.A = ["a0"];
+  server.B = ["b0"];
+  await login("A");
+  const a = hold("A");
+  store.getState().toggleQueue("a-old");
+  await sleep(SETTLE);
+  await logout();
+  await login("B");
+  const b = hold("B");
+  store.getState().toggleQueue("b-old");
+  await sleep(SETTLE);
+  await logout();
+  await login("A");
+  store.getState().toggleQueue("a-waiting"); // 옛 A를 기다리다 로그아웃: 보내지 않는다
+  await sleep(SETTLE);
+  await logout();
+  await login("B");
+  store.getState().toggleQueue("b-new");
+  await sleep(SETTLE);
+  expect(writes).toHaveLength(2);
+  b.release();
+  await sleep(SETTLE);
+  expect(server.B).toEqual(["b0", "b-new"]);
+  a.release();
+  await sleep(SETTLE);
+  expect(server).toEqual({ A: ["a0", "a-old"], B: ["b0", "b-new"] });
+  expect(store.getState().queue).toEqual(["b0", "b-new"]);
+  expect(store.getState().queueSync.status).toBe("idle");
+});
+
+test("A→B→A에서 새로 바꾼 것이 없으면, 옛 A 저장이 늦게 반영된 뒤 서버 목록을 다시 읽어 화면과 맞춘다", async () => {
+  server.A = ["a0"];
+  await login("A");
+  const a = hold("A");
+  store.getState().toggleQueue("a-old");
+  await sleep(SETTLE);
+  await logout();
+  await login("B");
+  store.getState().toggleQueue("b-new");
+  await sleep(SETTLE);
+  await logout();
+  await login("A");
+  expect(store.getState().queue).toEqual(["a0"]);
+  a.release();
+  await sleep(SETTLE);
+  expect(server.A).toEqual(["a0", "a-old"]);
+  expect(store.getState().queue).toEqual(["a0", "a-old"]);
+  expect(store.getState().queueSync).toEqual({ status: "idle", message: null, saved: ["a0", "a-old"] });
+});
+
+test("옛 A 저장이 반영된 뒤 새 저장이 실패하면, 되돌리기는 옛 화면 값이 아니라 서버의 실제 목록으로 돌아간다", async () => {
+  server.A = ["a0"];
+  await login("A");
+  const a = hold("A");
+  store.getState().toggleQueue("a-old");
+  await sleep(SETTLE);
+  await logout();
+  await login("A");
+  store.getState().toggleQueue("a-new");
+  await sleep(SETTLE);
+  const second = hold("A", true); // 기다리던 새 저장이 실패한다
+  a.release();
+  await sleep(50);
+  second.release();
+  await sleep(50);
+  expect(store.getState().queueSync.status).toBe("error");
+  store.getState().revertQueue();
+  await sleep(50);
+  expect(store.getState().queue).toEqual(["a0", "a-old"]);
+  expect(store.getState().queueSync.status).toBe("idle");
+});

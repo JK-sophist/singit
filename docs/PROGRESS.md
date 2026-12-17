@@ -72,6 +72,8 @@
 - [x] P2-05 운영 처리 사유 계약(2자 이상) 화면·API 통일
 - [x] P2-06 문서 정합(이 파일, PRODUCT_SPEC·USER_FLOW·STORYBOARD·API·DATABASE·DECISIONS·INSTALLATION)
 - [x] Codex 수정 검증(`CODEX_PHASE2_FIX_VERIFICATION.md`) 대응: V-01 계정 전환 중 예약 저장 누락 수정(세션 세대·`ownerId` 409), V-02·V-03 문서 정정. `test.sh` 214 passed (`docs/audit/CLAUDE_PHASE2_VERIFICATION_FIX_REPORT.md`)
+- [x] Codex 재검수(`CODEX_PHASE2_VERIFICATION_RECHECK.md`) RV-01 대응: A→B→A 전환에서 옛 저장이 최신 예약을 덮는 문제 수정. `test.sh` 222 passed (`docs/audit/CLAUDE_PHASE2_RECHECK_FIX_REPORT.md`)
+- [ ] 예약 저장은 서버가 마지막에 처리한 값이 남는다: 새로고침 직전의 저장, 여러 탭·기기 사이의 순서는 보장하지 않음(서버 버전 검사 도입은 별도 결정)
 
 ## Phase 3 (별도 승인 후)
 보안·접근성(axe)·회귀·통합 테스트, 실기기 검증, 실증 배포 준비. 유료 증명은 공급자·법률 검토 후 별도 승인. 보상 중개는 계속 제외.

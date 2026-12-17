@@ -1,6 +1,7 @@
 # CLAUDE_PHASE2_VERIFICATION_FIX_REPORT — Codex 수정 검증(V-01~03) 대응
 
 - 지시: `docs/audit/CODEX_PHASE2_FIX_VERIFICATION.md`(대상 `bbf314f`). 작성 2026-12-15, 브랜치 `phase2`.
+- **정정(2026-12-17, `CODEX_PHASE2_VERIFICATION_RECHECK.md` RV-01)**: 아래 V-01의 “같은 계정은 이전 요청이 끝난 뒤 저장”은 A→로그아웃→A에서만 성립했고, A→B→A에서는 옛 저장이 최신 예약을 덮었다. `ownerId`도 계정만 확인할 뿐 순서를 보장하지 않는다. 재수정은 `docs/audit/CLAUDE_PHASE2_RECHECK_FIX_REPORT.md`. 원문은 그대로 둔다.
 - 범위: V-01 코드 재수정, V-02·V-03 문서 정정. Phase 3·배포·결제는 하지 않았다.
 
 ## 1. 검증 환경과 실행 결과

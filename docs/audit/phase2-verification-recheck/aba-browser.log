@@ -1,0 +1,52 @@
+{
+  "before": [
+    "s1005",
+    "s1009"
+  ],
+  "after": [
+    "s1005",
+    "s1008"
+  ],
+  "queueSheet": "예약 2곡\n\n예약은 나중에 부를 곡을 모아 두는 내 선곡 목록이에요. 일정 예약이나 결제가 아니에요.\n\n1\n1005\n엄마의 라디오\n선택\n빼기\n2\n1009\n달리는 동화\n선택\n빼기",
+  "saveErrorVisible": 0,
+  "puts": 3,
+  "responses": [
+    {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "data": {
+          "songIds": [
+            "s1008",
+            "s1007"
+          ]
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "data": {
+          "songIds": [
+            "s1005",
+            "s1009"
+          ]
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "data": {
+          "songIds": [
+            "s1005",
+            "s1008"
+          ]
+        }
+      }
+    }
+  ]
+}
+REPRODUCED in Chromium and PostgreSQL: screen shows new song; server reverted to old song.

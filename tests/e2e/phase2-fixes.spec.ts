@@ -200,6 +200,69 @@ test.describe("P2-03 예약 저장 실패를 숨기지 않는다", () => {
     const aRows = await dbQuery<{ songId: string }>(`SELECT "songId" FROM "QueueItem" WHERE "userId" = $1 ORDER BY position`, [a.id]);
     expect(aRows.map((r) => r.songId)).toEqual(["s1005"]);
   });
+
+  test("A→B→A 전환: 옛 A 저장이 늦게 도착해도 최신 A 예약이 서버와 화면에 남는다(재검수 RV-01)", async ({ page }) => {
+    const a = await userWithQueue(["s1005"]);
+    const b = await userWithQueue(["s1008"]);
+    const dbQueue = async (u: TestUser) =>
+      (await dbQuery<{ songId: string }>(`SELECT "songId" FROM "QueueItem" WHERE "userId" = $1 ORDER BY position`, [u.id])).map((r) => r.songId);
+    await loginAs(page, a);
+    let release!: () => void;
+    const held = new Promise<void>((res) => (release = res));
+    const puts: string[][] = [];
+    await page.route("**/api/me/queue", async (route) => {
+      if (route.request().method() !== "PUT") return route.continue();
+      puts.push((route.request().postDataJSON() as { songIds: string[] }).songIds);
+      if (puts.length === 1) await held; // 옛 A 저장만 붙잡는다
+      await route.continue();
+    });
+    // 새로고침 없이(같은 JS 상태) 로그아웃·로그인·이동
+    const switchTo = async (u: TestUser) => {
+      await v(page.getByRole("link", { name: "MY", exact: true })).click();
+      await v(page.getByTestId("logout")).click();
+      await expect(page).toHaveURL(/\/$/);
+      await v(page.getByRole("link", { name: "로그인", exact: true })).click();
+      await v(page.getByTestId("auth-email")).fill(u.email);
+      await v(page.getByTestId("auth-password")).fill(u.password);
+      await v(page.getByTestId("auth-submit")).click();
+      await expect(page).toHaveURL(/\/my$/);
+      await v(page.getByRole("link", { name: "홈", exact: true })).click();
+    };
+    const reserve = async (n: number, title: string) => {
+      await v(page.getByTestId(`song-row-${n}`)).click();
+      await v(page.getByRole("button", { name: `${title} 예약`, exact: true })).click();
+    };
+
+    await gotoLoaded(page, "/songs/s1008");
+    await v(page.getByRole("button", { name: "예약하기", exact: true })).click();
+    await expect.poll(() => puts.length).toBe(1);
+    await switchTo(b);
+    await reserve(1007, "첫눈 예보");
+    await expect.poll(() => dbQueue(b)).toEqual(["s1008", "s1007"]);
+    await switchTo(a);
+    await reserve(1009, "달리는 동화");
+    await v(page.getByTestId("open-queue")).click();
+    const sheet = v(page.getByTestId("queue-sheet"));
+    await expect(sheet.getByTestId("queue-saving")).toBeVisible();
+    await page.waitForTimeout(600); // 저장 타이머(250ms)가 지나도 옛 A 저장을 기다린다
+    expect(puts).toEqual([["s1005", "s1008"], ["s1008", "s1007"]]);
+    await expect(sheet.getByTestId("queue-saving")).toBeVisible();
+
+    release();
+    await expect.poll(() => puts.length).toBe(3);
+    await expect(sheet.getByTestId("queue-saving")).toHaveCount(0);
+    expect(puts[2]).toEqual(["s1005", "s1009"]);
+    expect(await dbQueue(a)).toEqual(["s1005", "s1009"]);
+    expect(await dbQueue(b)).toEqual(["s1008", "s1007"]);
+    // 곡 수가 아니라 어떤 곡인지 확인한다(옛 목록도 2곡이라 개수로는 구분되지 않는다)
+    await expect(sheet).toContainText("엄마의 라디오");
+    await expect(sheet).toContainText("달리는 동화");
+    await expect(sheet).not.toContainText("골목 끝 세탁소");
+    await expect(v(page.getByTestId("queue-sync-sheet"))).toHaveCount(0);
+    await page.reload();
+    await expect(v(page.getByTestId("open-queue"))).toHaveText("예약 2곡");
+    expect(await dbQueue(a)).toEqual(["s1005", "s1009"]);
+  });
 });
 
 test.describe("P2-01 남은 제재 안내(화면)", () => {

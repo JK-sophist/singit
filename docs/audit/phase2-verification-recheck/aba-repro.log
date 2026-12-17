@@ -1,0 +1,52 @@
+{
+  "transport": "actual store + mocked HTTP; first A request authenticated before logout and commits later",
+  "writes": [
+    {
+      "owner": "A",
+      "songIds": [
+        "old-A"
+      ]
+    },
+    {
+      "owner": "B",
+      "songIds": [
+        "new-B"
+      ]
+    },
+    {
+      "owner": "A",
+      "songIds": [
+        "new-A"
+      ]
+    }
+  ],
+  "before": {
+    "server": {
+      "A": [
+        "new-A"
+      ],
+      "B": [
+        "new-B"
+      ]
+    },
+    "screen": [
+      "new-A"
+    ],
+    "sync": "idle"
+  },
+  "after": {
+    "server": {
+      "A": [
+        "old-A"
+      ],
+      "B": [
+        "new-B"
+      ]
+    },
+    "screen": [
+      "new-A"
+    ],
+    "sync": "idle"
+  }
+}
+REPRODUCED: stale A overwrites newer A after A-B-A switching.

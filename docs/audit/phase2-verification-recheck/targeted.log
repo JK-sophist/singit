@@ -1,0 +1,12 @@
+
+Running 2 tests using 1 worker
+
+(node:2550025) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/2] [api] › tests/api/phase2-fixes.spec.ts:360:3 › P2-03 예약 저장 계정 확인(Codex 검증 V-01) › PUT의 ownerId가 세션 회원과 다르면 409 OWNER_MISMATCH이고 목록이 바뀌지 않는다. 같으면(또는 없으면) 저장된다
+(node:2550037) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[2/2] [mobile-390] › tests/e2e/phase2-fixes.spec.ts:154:3 › P2-03 예약 저장 실패를 숨기지 않는다 › 저장 중 로그아웃 후 다른 계정으로 로그인: B가 새로 예약하면 A 요청이 끝나기 전에도 저장되고, A의 늦은 응답은 B 화면을 바꾸지 않는다
+  2 passed (7.6s)
