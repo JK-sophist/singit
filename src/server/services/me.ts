@@ -68,10 +68,12 @@ export async function setQueue(viewer: SessionUser, songIds: string[]): Promise<
   const unique = Array.from(new Set(songIds));
   const ok = new Set((await db().song.findMany({ where: { id: { in: unique }, ...PUBLIC_SONG }, select: { id: true } })).map((s) => s.id));
   const keep = unique.filter((id) => ok.has(id));
-  await db().$transaction([
-    db().queueItem.deleteMany({ where: { userId: viewer.id } }),
-    db().queueItem.createMany({ data: keep.map((songId, position) => ({ userId: viewer.id, songId, position })) }),
-  ]);
+  await db().$transaction(async (tx) => {
+    // 같은 회원의 저장이 겹치면(여러 탭·기기) 한 건씩 처리한다: 마지막에 처리한 목록이 섞이지 않고 그대로 남는다(D-43)
+    await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${viewer.id} FOR UPDATE`;
+    await tx.queueItem.deleteMany({ where: { userId: viewer.id } });
+    await tx.queueItem.createMany({ data: keep.map((songId, position) => ({ userId: viewer.id, songId, position })) });
+  });
   return keep;
 }
 

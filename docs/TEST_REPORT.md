@@ -134,3 +134,16 @@
 ## Codex 재검수(RV-01) 대응 후 (2026-12-17)
 - `source .run/rv01-env.sh && bash scripts/test.sh`(새 검사 DB `singit_rv01_test`) 종료코드 0, **222 passed**(unit 73 · api 35 · mobile-390 83 · pc-1440 31), BUILD_ID `2EfFkcoAVqQMU6N5K1AJz`
 - 새 회귀: 단위 7개(계정 여러 번 전환), 브라우저 1개(A→B→A, 곡 ID·순서 비교). 자세한 내용 `docs/audit/CLAUDE_PHASE2_RECHECK_FIX_REPORT.md`
+
+## Phase 3 (2026-12-17)
+
+| 검사 | 명령 | 결과 |
+|---|---|---|
+| 전체 | `source .run/rv01-env.sh && bash scripts/test.sh` | 종료코드 0, **246 passed**(unit 74 · api 45 · mobile-390 93 · pc-1440 34), BUILD_ID `ouo48-OC1-rh0yfc9cM2k` |
+| Firefox·WebKit | `bash scripts/test-browsers.sh` | 종료코드 0, **186 passed**(각 93) |
+| 접근성(axe, WCAG 2.2 A·AA + 모범 사례) | `tests/e2e/a11y.spec.ts` | 390·1440px, 비로그인·회원·운영자 화면과 열린 창에서 위반 0(수정 1건 후). 판정 보류된 대비는 배경의 가장 불리한 색으로 직접 계산 |
+| 실증 리허설 | `docs/audit/phase3/rehearsal.log` | 업로드·재생, 재시작, 백업, 빈 서버 복구, 장애 감지 통과 |
+| 의존성 | `npm audit` | 0건 |
+
+- Firefox·WebKit 전체 실행은 마지막 변경(`X-Powered-By` 제거, 점검 스크립트 문구) 직전 빌드에서 했다.
+- 검증하지 못한 것: 실제 iPhone·Android 기기, 스크린리더 실사용, 부하·장시간 운영, 인터넷 공개 환경. WebKit은 사파리와 같은 엔진 계열이지만 iOS 사파리 자체는 아니다.

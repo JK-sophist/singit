@@ -35,6 +35,8 @@ export function isSecureRequest(req: NextRequest): boolean {
 export async function createSession(userId: string): Promise<{ token: string; expiresAt: Date }> {
   const token = newToken();
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86400_000);
+  // 다시 쓰이지 않는 만료 세션은 읽을 때 지워지지 않으므로 로그인할 때 함께 정리한다(개인정보 보관 최소화)
+  await db().session.deleteMany({ where: { expiresAt: { lte: new Date() } } });
   await db().session.create({ data: { tokenHash: sha256(token), userId, expiresAt } });
   return { token, expiresAt };
 }

@@ -34,6 +34,13 @@ export default defineConfig({
       testMatch: /e2e\/(home|responsive)\.spec\.ts/,
       use: { browserName: "chromium", viewport: { width: 1440, height: 900 } },
     },
+    // 다른 엔진: E2E_BROWSERS=all(설치·실행은 scripts/test-browsers.sh). 기본 검사에는 넣지 않는다
+    ...(process.env.E2E_BROWSERS === "all"
+      ? [
+          { name: "firefox", testMatch: /e2e\/.*\.spec\.ts/, use: { browserName: "firefox" as const, viewport: { width: 390, height: 844 }, hasTouch: true } },
+          { name: "webkit", testMatch: /e2e\/.*\.spec\.ts/, use: { ...devices["iPhone 14"], browserName: "webkit" as const, launchOptions: { executablePath: process.env.E2E_WEBKIT_PATH } } },
+        ]
+      : []),
   ],
   webServer: EXTERNAL
     ? undefined

@@ -1,0 +1,21 @@
+# HTTPS 종료 + 신뢰 프록시. Caddy는 클라이언트가 보낸 X-Forwarded-*를 버리고 실제 접속 주소로 다시 쓴다
+# → 앱의 IP 기준 요청 제한을 헤더 조작으로 피할 수 없다(docs/SECURITY.md).
+{
+	admin off
+}
+
+{$SINGIT_SITE_ADDRESS:localhost} {
+	encode zstd gzip
+	# 앱 상한(음원 2개 × 30MB + 여유)보다 조금 크게
+	request_body {
+		max_size 64MB
+	}
+	header {
+		# 리허설(localhost)에서 켜면 브라우저가 localhost의 다른 http 서버까지 막으므로 기본 0
+		Strict-Transport-Security "max-age={$SINGIT_HSTS_SECONDS:0}"
+		-Server
+	}
+	reverse_proxy app:3000
+	# 접속 기록(표준 출력). Cookie·Authorization 값은 Caddy가 기본으로 가린다
+	log
+}

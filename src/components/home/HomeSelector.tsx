@@ -87,7 +87,7 @@ function SelectedPanel({ song, voices }: { song: Song; voices: number }) {
       </div>
       <p className="mt-2 text-[18px] font-semibold leading-snug lg:hidden">{song.lyricLine}</p>
       {/* PC: 선곡기 가사 화면으로 확장 */}
-      <div className="mt-auto hidden pt-8 lg:block" aria-label="가사 미리보기">
+      <div className="mt-auto hidden pt-8 lg:block" role="group" aria-label="가사 미리보기">
         <ol className="space-y-2 border-t border-brown-deep pt-6">
           {lyricLines.slice(0, 4).map((line, i) => (
             <li key={i} className={i === 0 ? "text-[28px] font-bold leading-snug text-yellow" : "text-[22px] font-medium leading-snug text-cream"}>

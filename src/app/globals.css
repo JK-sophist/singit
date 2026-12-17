@@ -310,13 +310,15 @@ html[data-kb-open="true"] .dock { transform: translateY(110%); }
 }
 
 /* ---------- 홈 선곡기 레이아웃 ---------- */
+main:has(> .home) { padding-bottom: calc(var(--dock-h) + var(--safe-b)); }
 .home {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas: "a" "b" "c";
   height: calc(100dvh - var(--header-h) - var(--dock-h) - var(--safe-b));
-  min-height: 560px;
+  /* 낮은 화면(아이폰 사파리 664px 등): 목록을 줄여 조작부를 하단 도크 위에 둔다. 더 낮으면 문서가 스크롤된다 */
+  min-height: 440px;
   padding: 2px 10px 10px;
 }
 .home-a { grid-area: a; border-bottom-left-radius: 0; border-bottom-right-radius: 0; padding-bottom: 0; }

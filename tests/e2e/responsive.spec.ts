@@ -18,6 +18,7 @@ for (const width of WIDTHS) {
 
     test("홈: 하단 도크가 목록·조작부를 가리지 않는다", async ({ page }) => {
       await page.goto("/");
+      await expect(page.getByTestId("home")).toHaveAttribute("aria-busy", "false"); // 준비되기 전의 클릭은 버려질 수 있다
       await page.getByRole("button", { name: "전체", exact: true }).click();
       // 곡 목록은 서버에서 불러온다: 마지막 곡과 선택곡 조작부가 나온 뒤 잰다
       await expect(page.getByTestId("song-row-1011")).toBeAttached();
@@ -60,6 +61,24 @@ for (const width of WIDTHS) {
       const b = await page.getByTestId("report-open").boundingBox();
       expect(b!.y + b!.height).toBeLessThanOrEqual(dockTop + 1);
     });
+  });
+}
+
+// 실제 브라우저에서 보이는 높이: 아이폰 사파리(주소창 있음) 664·아이폰 SE 553, 작은 노트북 620
+for (const vp of [{ width: 390, height: 664 }, { width: 375, height: 553 }, { width: 1280, height: 620 }]) {
+  test(`낮은 화면 ${vp.width}x${vp.height}: 홈 조작부가 도크에 가려지지 않고 눌린다`, async ({ page }) => {
+    await page.setViewportSize(vp);
+    await page.goto("/");
+    await expect(page.getByTestId("song-row-1008")).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const dockTop = await page.locator(".dock").evaluate((el) => el.getBoundingClientRect().top);
+    const b = await page.getByTestId("sing-cta").boundingBox();
+    expect(b!.y + b!.height).toBeLessThanOrEqual(dockTop + 1);
+    await page.getByTestId("open-queue").click();
+    await expect(page.getByTestId("queue-sheet")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByTestId("sing-cta").click();
+    await expect(page).toHaveURL(/\/sing$/);
   });
 }
 

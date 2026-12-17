@@ -2,7 +2,7 @@
 
 # SINGIT 작업 규칙
 
-진행 단계: **Phase 2(실제 DB·API)와 Phase 2 독립 검수(P2-01~06) 수정 완료, 사용자 확인 대기. Phase 3·결제·배포는 승인 전 시작 금지.** 현재 상태와 다음 할 일은 `docs/PROGRESS.md`.
+진행 단계: **Phase 3(테스트·실증 배포 준비) 완료, 사용자 확인 대기. 인터넷 공개·결제·외부 타임스탬프는 승인 전 금지.** 현재 상태와 다음 할 일은 `docs/PROGRESS.md`.
 
 ## 우선순위 (충돌 시 위가 이김)
 1. `specs/MASTER_V1.0.md` — 원 지시문. 제품 정책 변경 금지 항목 포함.
@@ -34,14 +34,17 @@
 - 게시물 공개 상태(`Song.moderationStatus`, `Cover.status`)는 제재 원인에서 계산한 파생 값이다. 직접 update하지 말고 `services/moderation.ts`의 `recomputeSong`/`recomputeCover`를 같은 트랜잭션에서 호출한다(신고 하나 처리로 다른 제재를 지우면 안 됨, 검수 P2-01).
 - 예약 저장은 `store.ts`의 `flushQueue`만 쓴다(로그인 세션 세대별 PUT 하나씩, `ownerId` 포함, 실패를 `queueSync`로 표시). 계정이 바뀌면 `resetQueueSync`로 세대를 올린다. 끝나지 않은 저장은 `queueInflight`(Set)에 전부 남기고 같은 계정의 것이 모두 끝난 뒤 보낸다(재검수 RV-01). `ownerId`는 순서를 보장하지 않는다. `.catch(() => undefined)`로 저장 실패를 삼키지 않는다.
 - E2E 서버(3100)는 검사용 DB `singit_test`·`var/uploads-test`를 쓰고 시작 시 비운다. 보존할 데이터가 있으면 `TEST_DATABASE_URL`(`singit_…_test`)·`TEST_STORAGE_DIR`(`var/uploads-…-test`)로 다른 검사 DB를 쓴다(`docs/INSTALLATION.md`). `singit_test`에는 Codex Phase 2 검수 증거가(백업 `var/backups/`), `singit_p2fix_test`에는 재검수 기록이 있다. 상태를 바꾸는 테스트는 `tests/support/api.ts`로 자기 데이터를 만든다. Playwright를 직접 돌리기 전 `SINGIT_DIST_DIR=.next-test npm run build`.
+- 홈은 화면 높이 664px(아이폰 사파리)·553px에서도 조작부가 도크 위에 있어야 한다. 844px에서만 보고 판단하지 않는다(D-45).
+- 새 API 라우트가 로그인 없이 열려야 하면 `tests/api/coverage.spec.ts`의 `PUBLIC`에 이유와 함께 적는다.
 
 ## 명령
 - 수정본 검수: `bash scripts/review.sh`(→ 127.0.0.1:3001, `.next-review`, 실행 중인 3000번·`.next`를 건드리지 않음) / `review.sh stop`. 실행 중 주소에 회귀: `E2E_BASE_URL=http://127.0.0.1:3001 npx playwright test`. “서버가 200을 준다 = 최신 빌드”로 가정하지 말고 BUILD_ID를 확인한다
 - `bash scripts/setup.sh`(.env 생성·DB·마이그레이션·시드) / `start.sh [포트]` / `stop.sh` / `test.sh` (lint→typecheck→build→db→migrate-test→Playwright, E2E는 3100 포트, 빌드는 `.next-test`) / `db.sh up|down|status|migrate|migrate-test|seed-demo` / `admin.sh create`
+- `bash scripts/test-browsers.sh`: Firefox·WebKit(먼저 `test.sh`로 빌드, 같은 환경변수) / `pilot.sh init|build|up|down|check`: 실증 컨테이너(`127.0.0.1:8443`) / `backup.sh create|restore-test`
 - E2E에서 의도한 네트워크 실패(음원 차단, 없는 주소)는 `expectFailure(/URL 패턴/)`으로 명시해야 통과한다.
 - 화면 캡처: 서버 실행 후 `node scripts/capture-screens.mjs http://localhost:3000 docs/design/screenshots`
 
 ## 문서
-검수 수정 `docs/audit/CLAUDE_FIX_REPORT.md`·`CLAUDE_REAUDIT_FIX_REPORT.md` · API `docs/API.md` · DB `docs/DATABASE.md` · 제품 `docs/PRODUCT_SPEC.md` · 디자인 `docs/DESIGN_SYSTEM.md` · 화면 `docs/STORYBOARD.md` · 흐름 `docs/USER_FLOW.md` · 권리 `docs/RIGHTS_POLICY.md` · 보안 `docs/SECURITY.md` · 스킬 `docs/SKILLS.md` · 결정 `docs/DECISIONS.md` · 진행 `docs/PROGRESS.md` · 설치 `docs/INSTALLATION.md` · 테스트 `docs/TEST_REPORT.md`
+검수 수정 `docs/audit/CLAUDE_FIX_REPORT.md`·`CLAUDE_REAUDIT_FIX_REPORT.md` · API `docs/API.md` · DB `docs/DATABASE.md` · 제품 `docs/PRODUCT_SPEC.md` · 디자인 `docs/DESIGN_SYSTEM.md` · 화면 `docs/STORYBOARD.md` · 흐름 `docs/USER_FLOW.md` · 권리 `docs/RIGHTS_POLICY.md` · 보안 `docs/SECURITY.md` · 스킬 `docs/SKILLS.md` · 결정 `docs/DECISIONS.md` · 진행 `docs/PROGRESS.md` · 설치 `docs/INSTALLATION.md` · 배포 준비 `docs/DEPLOYMENT.md` · 약관 초안 `docs/legal/` · 테스트 `docs/TEST_REPORT.md`
 
 모든 보고는 한국어로 한다.

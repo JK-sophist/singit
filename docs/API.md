@@ -75,7 +75,7 @@
 | GET | `/api/admin/logs` | 감사 로그(append-only) |
 
 ## 상태 확인
-| GET | `/api/health` | 공개 | `{status, database, buildId}` — 제공 중인 빌드 ID 확인용 |
+| GET | `/api/health` | 공개 | `{status, database, storage, buildId}`. DB나 업로드 저장소가 안 되면 **503**(`ok:false`, `status:"degraded"`) |
 |---|---|---|---|
 
 ## 오류 코드(주요)

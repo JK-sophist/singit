@@ -185,6 +185,9 @@ function scheduleQueueSave() {
   }, 250);
 }
 
+/** 응답 없는 저장을 기다리는 한도. 넘으면 실패로 알리고 뒤에서 기다리던 저장을 보낸다(끊긴 회선에서 '저장 중'에 갇히지 않게) */
+const QUEUE_TIMEOUT_MS = 30_000;
+
 async function flushQueue(): Promise<void> {
   const gen = queueGen;
   if (!queueDirty || savingNow()) return; // 같은 세대 요청이 끝나면 다시 부른다
@@ -206,7 +209,7 @@ async function flushQueue(): Promise<void> {
   let saved: string[] | null = null;
   let error: unknown = null;
   try {
-    saved = (await apiFetch<{ songIds: string[] }>("/api/me/queue", { method: "PUT", json: { songIds: useStore.getState().queue, ownerId: owner } })).songIds;
+    saved = (await apiFetch<{ songIds: string[] }>("/api/me/queue", { method: "PUT", json: { songIds: useStore.getState().queue, ownerId: owner }, signal: AbortSignal.timeout(QUEUE_TIMEOUT_MS) })).songIds;
   } catch (e) {
     error = e;
   } finally {
@@ -221,6 +224,8 @@ async function flushQueue(): Promise<void> {
   if (saved === null) {
     // 화면 목록은 그대로 두되 저장되지 않았다고 알린다. 다시 시도하거나 되돌릴 수 있다
     queueDirty = true;
+    // 응답을 못 받았으면(끊김·시간 초과) 서버가 저장했는지 알 수 없다: 되돌릴 때 서버 목록을 다시 읽는다
+    if (error instanceof ApiClientError && error.status === 0) savedUncertain = true;
     useStore.setState((s) => ({ queueSync: { ...s.queueSync, status: "error", message: queueErrorText(error) } }));
     return;
   }

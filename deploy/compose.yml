@@ -1,0 +1,94 @@
+# SINGIT 실증 배포 구성(한 대의 서버). 개발용 docker-compose.yml과 이름·볼륨·포트가 겹치지 않는다.
+# 기본값은 이 컴퓨터에서만 열리는 리허설(https://localhost:8443)이다.
+# 인터넷 공개(SINGIT_BIND=0.0.0.0, 실제 도메인)는 사용자 승인과 docs/DEPLOYMENT.md의 공개 전 조건을 마친 뒤에만 한다.
+name: ${SINGIT_PROJECT:-singit-pilot} # 복구 연습용 두 번째 서버는 다른 이름으로(docs/DEPLOYMENT.md)
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+x-app-env: &app-env
+  DATABASE_URL: postgresql://singit:${SINGIT_DB_PASSWORD:?deploy/.env가 필요합니다. bash scripts/pilot.sh init}@db:5432/singit
+  STORAGE_DRIVER: local
+  STORAGE_LOCAL_DIR: /data/uploads
+  SINGIT_DEMO_MODE: "false"
+  COOKIE_SECURE: "true"
+  RATE_LIMIT_SCALE: "1"
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  SINGIT_HSTS_SECONDS: ${SINGIT_HSTS_SECONDS:-0}
+  SINGIT_SITE_ADDRESS: ${SINGIT_SITE_ADDRESS:-localhost}
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: singit
+      POSTGRES_PASSWORD: ${SINGIT_DB_PASSWORD}
+      POSTGRES_DB: singit
+      TZ: UTC
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U singit -d singit"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *logging
+
+  migrate:
+    image: singit-tools:${SINGIT_VERSION:-local}
+    build: { context: .., dockerfile: deploy/Dockerfile, target: tools }
+    command: ["npx", "prisma", "migrate", "deploy"]
+    environment: *app-env
+    depends_on: { db: { condition: service_healthy } }
+    networks: [internal]
+    logging: *logging
+
+  app:
+    image: singit-app:${SINGIT_VERSION:-local}
+    build: { context: .., dockerfile: deploy/Dockerfile, target: app }
+    restart: unless-stopped
+    init: true
+    environment: *app-env
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    volumes: ["uploads:/data/uploads"]
+    tmpfs: ["/tmp:size=256m,mode=1777"]
+    networks: [internal]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      SINGIT_SITE_ADDRESS: ${SINGIT_SITE_ADDRESS:-localhost}
+      SINGIT_HSTS_SECONDS: ${SINGIT_HSTS_SECONDS:-0}
+    depends_on: { app: { condition: service_healthy } }
+    ports:
+      - "${SINGIT_BIND:-127.0.0.1}:${SINGIT_HTTP_PORT:-8080}:80"
+      - "${SINGIT_BIND:-127.0.0.1}:${SINGIT_HTTPS_PORT:-8443}:443"
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy_data:/data", "caddy_config:/config"]
+    networks: [internal, edge]
+    logging: *logging
+
+  # 운영 명령 전용(평소에는 실행하지 않음): scripts/pilot.sh check | admin
+  tools:
+    image: singit-tools:${SINGIT_VERSION:-local}
+    profiles: [tools]
+    environment: *app-env
+    volumes: ["uploads:/data/uploads:ro"]
+    networks: [internal]
+
+networks:
+  internal: { internal: true } # DB·앱은 바깥과 직접 통신하지 않는다
+  edge: {}
+
+volumes:
+  pgdata:
+  uploads:
+  caddy_data:
+  caddy_config:

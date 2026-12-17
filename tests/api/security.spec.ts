@@ -87,7 +87,8 @@ test.describe("인증·세션", () => {
     const email = `rate_${randomBytes(4).toString("hex")}@example.test`;
     let last = 0;
     let retryAfter: string | undefined;
-    for (let i = 0; i < max && last !== 429; i++) {
+    // 고정 창(15분) 경계를 지나면 횟수가 처음부터 다시 세어진다. 경계는 한 번만 지날 수 있으므로 두 창 분량까지 시도한다
+    for (let i = 0; i < 2 * max && last !== 429; i++) {
       const r = await c.ctx.post("/api/auth/login", { data: { email, password: "wrong-password-1" }, headers: { "x-csrf-token": c.csrf } });
       last = r.status();
       retryAfter = r.headers()["retry-after"];
@@ -396,7 +397,7 @@ test.describe("보안 헤더·상태 확인", () => {
   test("상태 확인은 DB 연결과 제공 중인 빌드 ID를 알려 준다(재검수 R01)", async () => {
     const c = await client();
     const health = await c.get<{ status: string; database: string; buildId: string | null }>("/api/health");
-    expect(health).toMatchObject({ status: "ok", database: "ok" });
+    expect(health).toMatchObject({ status: "ok", database: "ok", storage: "ok" });
     expect(health.buildId).toBeTruthy();
     if (!process.env.E2E_BASE_URL) {
       const dist = process.env.SINGIT_DIST_DIR || ".next";

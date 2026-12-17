@@ -28,7 +28,10 @@ function install() {
       const hold = holdNext.get(owner);
       if (hold) {
         holdNext.delete(owner);
-        await new Promise<void>((r) => (hold.release = r));
+        await new Promise<void>((r, reject) => {
+          hold.release = r;
+          init.signal?.addEventListener("abort", () => reject(init.signal!.reason));
+        });
         if (hold.lateCookie) owner = account; // 쿠키가 실제로 보낼 때 붙는 경우: 지금 세션으로 도착
         if (hold.fail) return Response.json({ ok: false, error: { code: "INTERNAL", message: "검사용 실패" } }, { status: 500 });
       }
@@ -266,4 +269,32 @@ test("옛 A 저장이 반영된 뒤 새 저장이 실패하면, 되돌리기는 
   await sleep(50);
   expect(store.getState().queue).toEqual(["a0", "a-old"]);
   expect(store.getState().queueSync.status).toBe("idle");
+});
+
+test("응답이 오지 않는 옛 저장은 시간 제한 뒤 끝난 것으로 보고 최신 예약을 보낸다(Phase 3: '저장 중'에 갇히지 않음)", async () => {
+  const real = AbortSignal.timeout;
+  const asked: number[] = [];
+  AbortSignal.timeout = (ms) => {
+    asked.push(ms);
+    return real.call(AbortSignal, 1500); // 30초를 기다리지 않는다
+  };
+  try {
+    server.A = ["a0"];
+    await login("A");
+    hold("A"); // 끝까지 응답하지 않는다
+    store.getState().toggleQueue("a-old");
+    await sleep(SETTLE);
+    await logout();
+    await login("A");
+    store.getState().toggleQueue("a-new");
+    await sleep(SETTLE);
+    expect(store.getState().queueSync.status).toBe("saving");
+    expect(writes).toHaveLength(1);
+    await sleep(1500);
+    expect(server.A).toEqual(["a0", "a-new"]);
+    expect(store.getState().queueSync).toEqual({ status: "idle", message: null, saved: ["a0", "a-new"] });
+    expect(asked[0]).toBe(30_000);
+  } finally {
+    AbortSignal.timeout = real;
+  }
 });

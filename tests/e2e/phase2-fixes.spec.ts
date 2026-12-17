@@ -202,6 +202,7 @@ test.describe("P2-03 예약 저장 실패를 숨기지 않는다", () => {
   });
 
   test("A→B→A 전환: 옛 A 저장이 늦게 도착해도 최신 A 예약이 서버와 화면에 남는다(재검수 RV-01)", async ({ page }) => {
+    test.setTimeout(90_000); // 붙잡은 요청이 끝내 응답하지 않으면(WebKit에서 관찰) 저장 시간 제한 30초 뒤 이어진다
     const a = await userWithQueue(["s1005"]);
     const b = await userWithQueue(["s1008"]);
     const dbQueue = async (u: TestUser) =>
@@ -249,7 +250,7 @@ test.describe("P2-03 예약 저장 실패를 숨기지 않는다", () => {
     await expect(sheet.getByTestId("queue-saving")).toBeVisible();
 
     release();
-    await expect.poll(() => puts.length).toBe(3);
+    await expect.poll(() => puts.length, { timeout: 40_000 }).toBe(3);
     await expect(sheet.getByTestId("queue-saving")).toHaveCount(0);
     expect(puts[2]).toEqual(["s1005", "s1009"]);
     expect(await dbQueue(a)).toEqual(["s1005", "s1009"]);

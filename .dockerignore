@@ -1,0 +1,19 @@
+# 이미지에 비밀값·업로드·검수 자료·실행 산출물이 들어가지 않게 한다
+**/.env*
+.git
+.run
+.next*
+.claude
+node_modules
+var
+docs
+specs
+playwright-report
+test-results
+tests
+playwright*.config.ts
+codex
+*.tsbuildinfo
+next-env.d.ts
+src/generated
+**/*.log

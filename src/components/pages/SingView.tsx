@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { use, useId, useLayoutEffect, useState } from "react";
+import { use, useId, useLayoutEffect, useRef, useState } from "react";
 import { checkChallengeEntry, formatKstDateTime, hiddenReason, HIDDEN_REASON_LABEL, isAcceptingEntries, SNS_ALLOWED_LABEL, validateSnsUrl, voiceCount } from "@/lib/domain";
 import { ApiClientError, apiFetch } from "@/lib/api";
 import { useNow } from "@/lib/useNow";
@@ -24,7 +24,9 @@ export function SingView({ params }: { params: Promise<{ id: string }> }) {
   const search = useSearchParams();
   // 챌린지 화면에서 들어오면 ?challenge=ID. 새로고침·직접 진입에서도 같은 맥락을 유지한다.
   const requested = search.get("challenge") ?? "";
-  const [url, setUrl] = useState("");
+  // 비제어 입력: 화면에 보이는 값을 그대로 제출한다. 느린 기기(WebKit)에서 초기 렌더와 겹친 입력 이벤트가 유실되면
+  // 제어 입력은 React가 빈 값으로 되돌려 붙여 넣은 주소가 사라졌다(Phase 3 부하 검사)
+  const urlInput = useRef<HTMLInputElement>(null);
   const [note, setNote] = useState("");
   // 사용자가 직접 고른 값. 어떤 진입 링크(requested)에 대한 선택인지 함께 저장한다.
   const [picked, setPicked] = useState<{ for: string; value: string } | null>(null);
@@ -104,7 +106,7 @@ export function SingView({ params }: { params: Promise<{ id: string }> }) {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    const check = validateSnsUrl(url);
+    const check = validateSnsUrl(urlInput.current?.value ?? "");
     const next: typeof errors = {};
     if (!check.ok) next.url = check.error;
     else if (covers.some((c) => c.songId === song.id && c.url === check.normalized)) next.url = "이미 이 곡에 등록된 영상 주소예요.";
@@ -222,8 +224,8 @@ export function SingView({ params }: { params: Promise<{ id: string }> }) {
             inputMode="url"
             className="input"
             placeholder="https://www.youtube.com/watch?v=…"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
+            ref={urlInput}
+            defaultValue=""
             aria-invalid={!!errors.url}
             aria-describedby={`${uid}-url-hint ${uid}-url-err`}
             autoComplete="off"

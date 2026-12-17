@@ -1,6 +1,6 @@
 # PROGRESS — 진행 현황
 
-현재: **Phase 2 완료 + Phase 2 독립 검수(P2-01~06) 수정 완료 → 사용자 확인 대기** (2026-12-15). Phase 3은 승인 전까지 시작하지 않는다.
+현재: **Phase 3(보안·접근성·회귀·통합 테스트, 실증 배포 준비) 완료 → 사용자 확인 대기** (2026-12-17, 브랜치 `phase3`). 인터넷 공개·결제·외부 타임스탬프는 승인 전 금지. 결과 `docs/audit/PHASE3_REPORT.md`.
 검수 수정 결과: `docs/audit/CLAUDE_PHASE2_FIX_REPORT.md`.
 `bash scripts/test.sh` 종료코드 0, 183 passed(unit 61 · api 22 · mobile-390 69 · pc-1440 31). 재시작 영속성 수동 확인(`docs/TEST_REPORT.md`).
 
@@ -73,10 +73,17 @@
 - [x] P2-06 문서 정합(이 파일, PRODUCT_SPEC·USER_FLOW·STORYBOARD·API·DATABASE·DECISIONS·INSTALLATION)
 - [x] Codex 수정 검증(`CODEX_PHASE2_FIX_VERIFICATION.md`) 대응: V-01 계정 전환 중 예약 저장 누락 수정(세션 세대·`ownerId` 409), V-02·V-03 문서 정정. `test.sh` 214 passed (`docs/audit/CLAUDE_PHASE2_VERIFICATION_FIX_REPORT.md`)
 - [x] Codex 재검수(`CODEX_PHASE2_VERIFICATION_RECHECK.md`) RV-01 대응: A→B→A 전환에서 옛 저장이 최신 예약을 덮는 문제 수정. `test.sh` 222 passed (`docs/audit/CLAUDE_PHASE2_RECHECK_FIX_REPORT.md`)
-- [ ] 예약 저장은 서버가 마지막에 처리한 값이 남는다: 새로고침 직전의 저장, 여러 탭·기기 사이의 순서는 보장하지 않음(서버 버전 검사 도입은 별도 결정)
+- [x] 예약 저장은 서버가 마지막에 처리한 값이 남는다: 사용자 확정(2026-12-17, D-43)
 
-## Phase 3 (별도 승인 후)
-보안·접근성(axe)·회귀·통합 테스트, 실기기 검증, 실증 배포 준비. 유료 증명은 공급자·법률 검토 후 별도 승인. 보상 중개는 계속 제외.
+## Phase 3 — 테스트·실증 배포 준비 ✅ (2026-12-17, 브랜치 `phase3`)
+- [x] 보안: 전체 API 라우트 자동 점검, IP 제한 우회 확인, 만료 세션 정리
+- [x] 접근성: axe 자동 검사(모든 화면·열린 창), 그라데이션 대비 계산
+- [x] 회귀: Firefox·WebKit 추가
+- [x] 통합: 등록→선정→게시중단→복구 흐름, 동시 요청
+- [x] 실증 배포 준비: `deploy/`, `scripts/pilot.sh`·`backup.sh`, 리허설·복구 연습
+- [x] 발견한 결함 수정: 낮은 화면 홈 가림, 동시 예약 저장 500, 입력한 영상 주소 유실, 응답 없는 저장 대기, 상태 확인 200
+- [ ] 공개 전 조건(사용자 결정·외부 검토): `docs/DEPLOYMENT.md`
+- [ ] 실제 기기·스크린리더 확인
 
 ## 알려진 제한 (2026-12-15 갱신)
 - ~~로그인·운영자·알림은 시연 동작, 데이터는 localStorage에만~~ → Phase 1 기준 기록. Phase 2부터 서버 인증·권한·알림·DB 저장. localStorage에는 비로그인 예약·선택 곡·필터만 남는다.
@@ -85,4 +92,4 @@
 - 홈 선곡기 목록은 곡 번호 오름차순 첫 1,000곡(로그인 시 내 비공개 곡 포함). 번호가 큰 곡은 번호 입력·탐색으로 접근.
 - 실행 중인 `0.0.0.0:3000`(Phase 1 빌드)·`127.0.0.1:3001`(Phase 1 재검수 빌드)은 Phase 2 코드를 제공하지 않는다. 확인은 `/api/health`의 `buildId`(3000·3001은 이 경로가 없을 수 있음).
 - 파일 선택 버튼 문구는 브라우저 언어를 따른다(영문 캡처는 헤드리스 기본 로캘 때문).
-- 실기기 iOS/Android, Firefox/WebKit 미검증.
+- 실기기 iOS/Android 미검증(Firefox·WebKit 엔진은 Phase 3에서 확인).
