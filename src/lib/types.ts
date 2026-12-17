@@ -29,6 +29,8 @@ export interface User {
   handle: string;
   name: string;
   bio: string;
+  /** 탈퇴한 회원(이름은 "탈퇴한 회원", 프로필 없음) */
+  withdrawn?: boolean;
 }
 
 export interface Song {

@@ -36,5 +36,12 @@ export function testEnv(): Record<string, string> {
     COOKIE_SECURE: "false",
     RATE_LIMIT_SCALE: "20", // 검사는 한 IP에서 계정을 많이 만든다. 운영 숫자(배수 1)는 tests/unit/rate-limit.spec.ts가 따로 확인
     LOG_LEVEL: "error",
+    // 검사용 메일 서버(tests/support/mail.ts). 바깥으로 보내지 않는다
+    SMTP_HOST: "127.0.0.1",
+    SMTP_PORT: process.env.E2E_MAIL_PORT ?? "3125",
+    SMTP_USER: "",
+    SMTP_PASSWORD: "",
+    MAIL_FROM: "SINGIT <no-reply@example.test>",
+    SINGIT_PUBLIC_URL: `http://localhost:${process.env.E2E_PORT ?? 3100}`,
   };
 }

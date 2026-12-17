@@ -5,7 +5,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import type { FilterKey } from "@/lib/domain";
 import { GENRES, type Challenge, type Cover, type Song, type User } from "@/lib/types";
 import { verifyAudio } from "../audio-check";
-import { writeAudit } from "../audit";
+import { readAudit, writeAudit } from "../audit";
 import { db } from "../db";
 import { ApiError, badRequest, forbidden, notFound } from "../errors";
 import { log } from "../log";
@@ -27,7 +27,7 @@ const text = (max: number, msg: string) =>
 
 async function rightsLogsFor(songIds: string[]) {
   if (songIds.length === 0) return [];
-  return db().auditLog.findMany({ where: { targetType: "song", targetId: { in: songIds }, action: { startsWith: "rights." } }, orderBy: { at: "asc" } });
+  return readAudit({ where: { targetType: "song", targetId: { in: songIds }, action: { startsWith: "rights." } }, orderBy: { at: "asc" } });
 }
 
 /** 곡별 제재 원인(운영자 숨김 + 게시중단·소명 중 신고 수). 소유자·운영자 화면용 */

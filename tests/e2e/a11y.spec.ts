@@ -61,8 +61,8 @@ async function scan(page: Page, where: string) {
   expect.soft(found, `${where} 접근성 위반`).toEqual([]);
 }
 
-// 한 테스트가 10개 넘는 화면을 차례로 검사한다
-test.setTimeout(120_000);
+// 한 테스트가 10개 넘는 화면을 차례로 검사한다(부하가 걸린 WebKit에서 2분을 넘긴다)
+test.setTimeout(240_000);
 
 const visible = (page: Page, id: string) => page.getByTestId(id).filter({ visible: true });
 
@@ -92,6 +92,8 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
         ["/upload", "login-required"],
         ["/my", "login-required"],
         ["/login", "auth-submit"],
+        ["/password-reset", "reset-request"],
+        ["/my/withdraw", "login-required"],
       ] as const) {
         await page.goto(path);
         await expect(visible(page, ready).first()).toBeVisible();
@@ -111,7 +113,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
       const hidden = await uploadSong(u);
       const ch = await newChallenge(u, song.id);
       await loginAs(page, u);
-      for (const path of ["/my", `/my/songs/${song.id}`, `/my/songs/${hidden.id}`, "/upload", `/songs/${song.id}/sing`, "/songs/s1008/sing", "/challenges/new", `/challenges/${ch.id}`, "/proof", "/notifications"]) {
+      for (const path of ["/my", "/my/withdraw", `/my/songs/${song.id}`, `/my/songs/${hidden.id}`, "/upload", `/songs/${song.id}/sing`, "/songs/s1008/sing", "/challenges/new", `/challenges/${ch.id}`, "/proof", "/notifications"]) {
         await page.goto(path);
         await page.waitForLoadState("networkidle");
         await scan(page, `회원 ${path}`);
@@ -125,6 +127,9 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
       await visible(page, "open-number-pad").click();
       await expect(page.getByRole("dialog").filter({ visible: true })).toBeVisible();
       await scan(page, "번호 입력 창");
+      await page.goto(`/password-reset#token=${"a".repeat(43)}`);
+      await expect(visible(page, "reset-save")).toBeVisible();
+      await scan(page, "새 비밀번호");
       await page.goto("/songs/s1005");
       await visible(page, "report-open").click();
       await scan(page, "신고 입력");

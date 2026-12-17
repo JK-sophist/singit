@@ -631,7 +631,7 @@ interface AdminUser {
   name: string;
   email: string;
   role: "USER" | "ADMIN";
-  status: "ACTIVE" | "SUSPENDED";
+  status: "ACTIVE" | "SUSPENDED" | "WITHDRAWN";
   isDemo: boolean;
   createdAt: string;
   songs: number;
@@ -662,15 +662,15 @@ function UsersTab() {
             {users.map((u) => (
               <li key={u.id} className="rounded-md border border-blue-line p-3" data-testid={`ad-user-${u.handle}`}>
                 <p className="font-bold">
-                  {u.name} <span className="text-[13px] text-muted-blue">@{u.handle}</span>
+                  {u.name} <span className="text-[13px] text-muted-blue">{u.status === "WITHDRAWN" ? "개인정보 삭제됨" : `@${u.handle}`}</span>
                   {u.role === "ADMIN" && <span className="ml-1.5 rounded bg-yellow px-1.5 text-[12px] font-extrabold text-ink">운영자</span>}
                   {u.status === "SUSPENDED" && <span className="ml-1.5 rounded bg-white px-1.5 text-[12px] font-extrabold text-danger-ink">이용 정지</span>}
                   {u.isDemo && <span className="ml-1.5 rounded bg-white px-1.5 text-[12px] font-extrabold text-blue">시연</span>}
                 </p>
                 <p className="text-[13px] text-muted-blue">
-                  {u.email}, 곡 {u.songs}, 커버 {u.covers}, 가입 {formatDate(u.createdAt)}
+                  {u.status !== "WITHDRAWN" && `${u.email}, `}곡 {u.songs}, 커버 {u.covers}, 가입 {formatDate(u.createdAt)}
                 </p>
-                {u.id !== me?.id && (
+                {u.id !== me?.id && u.status !== "WITHDRAWN" && (
                   <div className="mt-2 flex flex-wrap gap-2">
                     {u.status === "ACTIVE" ? (
                       <ReasonPrompt label="이용 정지" busy={busy} testId={`suspend-${u.handle}`} onSubmit={(reason) => run(() => apiFetch(`/api/admin/users/${u.id}`, { method: "PATCH", json: { status: "SUSPENDED", reason } }), "이용을 정지했어요.", r.reload)} />

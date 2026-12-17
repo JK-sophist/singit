@@ -18,6 +18,8 @@ const PUBLIC: Record<string, string> = {
   "GET /api/auth/me": "로그인 상태·CSRF 토큰",
   "POST /api/auth/login": "로그인",
   "POST /api/auth/register": "회원가입",
+  "POST /api/auth/password-reset/request": "비밀번호를 잊은 사람은 로그인할 수 없다(가입 여부는 알리지 않음)",
+  "POST /api/auth/password-reset/confirm": "메일 링크의 일회용 토큰으로 확인",
   "POST /api/auth/logout": "로그아웃",
 };
 

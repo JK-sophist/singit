@@ -1,6 +1,6 @@
 /** 내 정보: 내 곡·커버·챌린지·알림·예약 목록·프로필·등록시점 증명(TEST) */
 import { z } from "zod";
-import { writeAudit } from "../audit";
+import { readAudit, writeAudit } from "../audit";
 import { db } from "../db";
 import { ApiError, badRequest, notFound } from "../errors";
 import { toChallenge, toCover, toNotice, toSong } from "../serialize";
@@ -18,7 +18,7 @@ export async function dashboard(viewer: SessionUser) {
     db().notification.findMany({ where: { userId: viewer.id }, orderBy: { createdAt: "desc" }, take: 50 }),
     db().proofRecord.findMany({ where: { requesterId: viewer.id }, orderBy: { createdAt: "desc" } }),
   ]);
-  const logs = await db().auditLog.findMany({ where: { targetType: "song", targetId: { in: songs.map((s) => s.id) }, action: { startsWith: "rights." } }, orderBy: { at: "asc" } });
+  const logs = await readAudit({ where: { targetType: "song", targetId: { in: songs.map((s) => s.id) }, action: { startsWith: "rights." } }, orderBy: { at: "asc" } });
   const sel = await db().cover.findMany({ where: { challengeId: { in: challenges.map((c) => c.id) }, selected: true }, select: { id: true, challengeId: true } });
   // 내 커버가 달린 곡 중 남의 곡은 공개 곡만 보여 준다
   const coverSongs = covers.filter((c) => c.song.creatorId !== viewer.id && c.song.rightsStatus === "confirmed" && c.song.moderationStatus === "active").map((c) => c.song);

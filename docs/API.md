@@ -21,8 +21,11 @@
 | POST | `/api/auth/register` | 공개 | `{email, password, handle, name}`. 가입 후 로그인. 제한 IP 10/시간·전체 200/시간 |
 | POST | `/api/auth/login` | 공개 | `{email, password}`. 실패 문구는 계정 존재와 무관하게 같음. 제한 IP 20·계정 10·전체 600 /15분 |
 | POST | `/api/auth/logout` | 공개 | 세션 삭제 |
+| POST | `/api/auth/password-reset/request` | 공개 | `{email}` → 가입 여부와 관계없이 `null`. 메일 미설정 503 `MAIL_DISABLED` |
+| POST | `/api/auth/password-reset/confirm` | 공개(메일의 토큰) | `{token, password}` → `null`, 모든 세션 종료. 만료·사용한 링크 400 `RESET_INVALID` |
 | GET | `/api/me` | 회원 | MY 대시보드: 내 곡(비공개 포함)·커버·챌린지·증명·나에 대한 신고 |
 | PATCH | `/api/me/profile` | 회원 | `{name?, bio?}` |
+| POST | `/api/me/withdraw` | 로그인 | `{password, confirm: true}` → `null`, 로그아웃. 되돌릴 수 없음(D-46). 운영자·시연 계정 409 |
 | GET/POST | `/api/me/notifications` | 회원 | 목록 / 읽음 처리 `{ids?}` |
 | GET/PUT | `/api/me/queue` | 회원 | 개인 예약 큐 / 전체 교체 `{songIds, ownerId?}`(공개 곡만, 최대 100, 순서 유지). `ownerId`(화면이 저장하려는 계정)가 세션 회원과 다르면 409 `OWNER_MISMATCH`이고 목록을 바꾸지 않는다(계정 전환 사이 출발한 이전 계정의 저장 차단). `ownerId`는 계정만 확인하고 **요청 순서는 보장하지 않는다**. 서버에는 버전 검사가 없어 마지막에 처리한 PUT이 남는다(여러 탭·기기 포함). 순서는 화면이 같은 탭 안에서만 지킨다: 그 계정의 끝나지 않은 저장이 모두 끝난 뒤 다음 PUT을 보내고(A→B→A 전환 포함), 이전 세션 응답의 내용은 화면에 쓰지 않으며 실패하면 ‘저장되지 않음’ 안내·다시 시도·되돌리기를 보여 준다(P2-03) |
 | GET | `/api/me/songs/[id]` | 회원(소유자) | 내 곡 관리: 곡·권리 기록·이 곡 관련 신고. 남의 비공개 곡 404, 남의 공개 곡 403 |

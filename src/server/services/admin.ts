@@ -1,7 +1,7 @@
 /** 운영자 기능: 통계·회원·곡(권리 확인·게시 관리)·챌린지·커버·신고·감사 로그 */
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
-import { writeAudit } from "../audit";
+import { readAudit, writeAudit } from "../audit";
 import { db } from "../db";
 import { ApiError, badRequest, notFound } from "../errors";
 import { toChallenge, toCover, toSong } from "../serialize";
@@ -17,9 +17,10 @@ const reasonRequired = clean(300).pipe(z.string().min(2, "처리 사유를 적�
 export async function overview() {
   await closeExpiredChallenges();
   const since = new Date(Date.now() - 7 * 86400_000);
-  const [users, suspended, songsBy, newSongs, covers, coversBy, challengesBy, reportsBy] = await Promise.all([
-    db().user.count(),
+  const [users, suspended, withdrawn, songsBy, newSongs, covers, coversBy, challengesBy, reportsBy] = await Promise.all([
+    db().user.count({ where: { status: { not: "WITHDRAWN" } } }),
     db().user.count({ where: { status: "SUSPENDED" } }),
+    db().user.count({ where: { status: "WITHDRAWN" } }),
     db().song.groupBy({ by: ["rightsStatus", "moderationStatus"], _count: { _all: true } }),
     db().song.count({ where: { createdAt: { gte: since } } }),
     db().cover.count(),
@@ -29,7 +30,7 @@ export async function overview() {
   ]);
   const sum = (rows: { _count: { _all: number } }[]) => rows.reduce((a, r) => a + r._count._all, 0);
   return {
-    users: { total: users, suspended },
+    users: { total: users, suspended, withdrawn },
     songs: {
       total: sum(songsBy),
       public: sum(songsBy.filter((r) => r.rightsStatus === "confirmed" && r.moderationStatus === "active")),
@@ -79,8 +80,11 @@ export async function updateUser(admin: SessionUser, id: string, input: z.infer<
   if (id === admin.id) throw new ApiError(409, "SELF", "내 계정의 권한·상태는 여기서 바꿀 수 없어요.");
   const u = await db().user.findUnique({ where: { id } });
   if (!u) throw notFound("찾을 수 없는 회원이에요.");
+  if (u.status === "WITHDRAWN") throw new ApiError(409, "WITHDRAWN", "탈퇴한 회원은 바꿀 수 없어요.");
   const updated = await db().$transaction(async (tx) => {
-    const next = await tx.user.update({ where: { id }, data: { ...(input.status ? { status: input.status } : {}), ...(input.role ? { role: input.role } : {}) } });
+    const res = await tx.user.updateMany({ where: { id, status: u.status }, data: { ...(input.status ? { status: input.status } : {}), ...(input.role ? { role: input.role } : {}) } });
+    if (res.count !== 1) throw new ApiError(409, "STALE", "그 사이 회원 상태가 바뀌었어요. 새로고침해 주세요.");
+    const next = await tx.user.findUniqueOrThrow({ where: { id } });
     if (input.status === "SUSPENDED" || (input.role && input.role !== u.role)) await tx.session.deleteMany({ where: { userId: id } });
     if (input.status && input.status !== u.status) {
       await writeAudit({ actor: admin, action: "user.status", targetType: "user", targetId: id, fromState: u.status, toState: input.status, reason: input.reason }, tx);
@@ -108,7 +112,7 @@ export async function listSongs(params: z.infer<typeof songListSchema>) {
   };
   const rows = await db().song.findMany({ where, orderBy: { number: "desc" }, take: 200 });
   const [logs, sanctions] = await Promise.all([
-    db().auditLog.findMany({ where: { targetType: "song", targetId: { in: rows.map((r) => r.id) }, action: { startsWith: "rights." } }, orderBy: { at: "asc" } }),
+    readAudit({ where: { targetType: "song", targetId: { in: rows.map((r) => r.id) }, action: { startsWith: "rights." } }, orderBy: { at: "asc" } }),
     sanctionsFor(rows),
   ]);
   return {
@@ -120,8 +124,9 @@ export async function listSongs(params: z.infer<typeof songListSchema>) {
 export const rightsReviewSchema = z.object({ to: z.enum(["confirmed", "rejected"]), reason: clean(300).optional().default("") });
 
 export async function reviewRights(admin: SessionUser, id: string, input: z.infer<typeof rightsReviewSchema>) {
-  const s = await db().song.findUnique({ where: { id } });
+  const s = await db().song.findUnique({ where: { id }, include: { creator: { select: { status: true } } } });
   if (!s) throw notFound("찾을 수 없는 곡이에요.");
+  if (s.creator.status === "WITHDRAWN") throw new ApiError(409, "WITHDRAWN", "창작자가 탈퇴한 곡이라 권리 처리를 할 수 없어요.");
   if (input.to === "rejected" && input.reason.length < 2) throw badRequest("보완 요청 사유를 적어 주세요. 창작자에게 그대로 보여요.", { reason: "보완 요청 사유를 적어 주세요. 창작자에게 그대로 보여요." });
   if (s.rightsStatus === input.to) throw new ApiError(409, "NO_CHANGE", "이미 같은 상태예요.");
   const reason = input.reason || "권리 진술 확인, 공개";
@@ -136,7 +141,7 @@ export async function reviewRights(admin: SessionUser, id: string, input: z.infe
     );
     return tx.song.findUniqueOrThrow({ where: { id } });
   });
-  const logs = await db().auditLog.findMany({ where: { targetType: "song", targetId: id, action: { startsWith: "rights." } }, orderBy: { at: "asc" } });
+  const logs = await readAudit({ where: { targetType: "song", targetId: id, action: { startsWith: "rights." } }, orderBy: { at: "asc" } });
   return toSong(updated, { rightsLogs: logs, privileged: true });
 }
 
@@ -263,7 +268,7 @@ export const logQuerySchema = z.object({
 });
 
 export async function listLogs(params: z.infer<typeof logQuerySchema>) {
-  const rows = await db().auditLog.findMany({
+  const rows = await readAudit({
     where: {
       ...(params.targetType ? { targetType: params.targetType } : {}),
       ...(params.targetId ? { targetId: params.targetId } : {}),

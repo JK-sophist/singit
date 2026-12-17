@@ -1,0 +1,7 @@
+# 메일 발송을 켰을 때만 pilot.sh가 함께 읽는다: 앱이 발송 서비스(SMTP)로 나갈 수 있는 네트워크를 더한다. DB는 그대로 격리된다
+services:
+  app:
+    networks: [internal, mail_out]
+
+networks:
+  mail_out: {}

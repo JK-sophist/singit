@@ -2,6 +2,7 @@
  * 요청 제한(고정 창). 카운터는 DB(RateLimitBucket)에 둬서 재시작·여러 프로세스에도 같은 기준을 쓴다.
  * 초과하면 429와 Retry-After를 돌려준다.
  */
+import { createHash } from "node:crypto";
 import { db } from "./db";
 import { env } from "./env";
 import { ApiError } from "./errors";
@@ -42,6 +43,12 @@ export const RATE = {
   loginGlobal: (): RateRule => ({ key: "login:all", limit: 600, windowSec: 900 }),
   registerIp: (ip: string): RateRule => ({ key: `register:ip:${ip}`, limit: 10, windowSec: 3600 }),
   registerGlobal: (): RateRule => ({ key: "register:all", limit: 200, windowSec: 3600 }),
+  resetIp: (ip: string): RateRule => ({ key: `reset:ip:${ip}`, limit: 10, windowSec: 3600 }),
+  /** 가입하지 않은 주소도 같은 기준. 주소 원문은 남기지 않는다 */
+  resetAccount: (email: string): RateRule => ({ key: `reset:acct:${createHash("sha256").update(email).digest("hex")}`, limit: 5, windowSec: 3600 }),
+  resetGlobal: (): RateRule => ({ key: "reset:all", limit: 200, windowSec: 3600 }),
+  resetConfirmIp: (ip: string): RateRule => ({ key: `reset-confirm:ip:${ip}`, limit: 20, windowSec: 900 }),
+  withdraw: (userId: string): RateRule => ({ key: `withdraw:${userId}`, limit: 5, windowSec: 900 }),
   upload: (userId: string): RateRule => ({ key: `upload:${userId}`, limit: 20, windowSec: 3600 }),
   cover: (userId: string): RateRule => ({ key: `cover:${userId}`, limit: 30, windowSec: 3600 }),
   report: (userId: string): RateRule => ({ key: `report:${userId}`, limit: 20, windowSec: 3600 }),

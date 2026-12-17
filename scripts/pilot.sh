@@ -13,7 +13,11 @@ cd "$(dirname "$0")/.."
 # 복구 연습처럼 두 번째 서버를 다룰 때만 바꾼다
 ENV_FILE=${SINGIT_PILOT_ENV:-deploy/.env}
 export SINGIT_PROJECT=${SINGIT_PROJECT:-singit-pilot}
-compose() { docker compose --env-file "$ENV_FILE" -f deploy/compose.yml "$@"; }
+compose() {
+  local files=(-f deploy/compose.yml)
+  if grep -qE '^SMTP_HOST=.+' "$ENV_FILE"; then files+=(-f deploy/compose.mail.yml); fi
+  docker compose --env-file "$ENV_FILE" "${files[@]}" "$@"
+}
 need_env() { [ -f "$ENV_FILE" ] || { echo "[pilot] $ENV_FILE 파일이 없습니다. 먼저 bash scripts/pilot.sh init" >&2; exit 1; }; }
 
 case "${1:-}" in

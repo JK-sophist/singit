@@ -6,16 +6,16 @@ import { badRequest, conflict, unauthorized, ApiError } from "./errors";
 import { burnPasswordTime, hashPassword, verifyPassword } from "./password";
 
 /** 다른 사람에게 보여도 되는 정보만 */
-export function publicUser(u: Pick<User, "id" | "handle" | "name" | "bio">) {
-  return { id: u.id, handle: u.handle, name: u.name, bio: u.bio };
+export function publicUser(u: Pick<User, "id" | "handle" | "name" | "bio"> & { status?: User["status"] }) {
+  return { id: u.id, handle: u.handle, name: u.name, bio: u.bio, ...(u.status === "WITHDRAWN" ? { withdrawn: true } : {}) };
 }
 
 export function selfUser(u: Pick<User, "id" | "handle" | "name" | "bio" | "email" | "role" | "isDemo">) {
   return { ...publicUser(u), email: u.email, role: u.role, isDemo: u.isDemo };
 }
 
-const email = z.string().trim().toLowerCase().max(254, "이메일이 너무 길어요.").email("이메일 형식을 확인해 주세요.");
-const password = z
+export const emailSchema = z.string().trim().toLowerCase().max(254, "이메일이 너무 길어요.").email("이메일 형식을 확인해 주세요.");
+export const passwordSchema = z
   .string()
   .min(10, "비밀번호는 10자 이상이어야 해요.")
   .max(128, "비밀번호는 128자 이하여야 해요.");
@@ -31,18 +31,22 @@ export const nameSchema = z
   .max(20, "이름은 20자 이하로 써 주세요.")
   .refine((s) => !/[<>\u0000-\u001f]/.test(s), "이름에 쓸 수 없는 문자가 있어요.");
 
-export const registerSchema = z.object({ email, password, handle: handleSchema, name: nameSchema });
-export const loginSchema = z.object({ email, password: z.string().min(1, "비밀번호를 입력해 주세요.").max(128) });
+export const registerSchema = z.object({ email: emailSchema, password: passwordSchema, handle: handleSchema, name: nameSchema });
+export const loginSchema = z.object({ email: emailSchema, password: z.string().min(1, "비밀번호를 입력해 주세요.").max(128) });
 export const profileSchema = z.object({
   name: nameSchema.optional(),
   bio: z.string().trim().max(200, "소개는 200자 이하로 써 주세요.").optional(),
 });
 
-export async function registerUser(input: z.infer<typeof registerSchema>): Promise<User> {
-  const lower = input.password.toLowerCase();
-  if (lower.includes(input.handle) || lower.includes(input.email.split("@")[0])) {
+export function assertPasswordAllowed(password: string, who: { handle: string; email: string }) {
+  const lower = password.toLowerCase();
+  if (lower.includes(who.handle) || lower.includes(who.email.split("@")[0])) {
     throw badRequest("비밀번호에 아이디나 이메일을 넣지 마세요.", { password: "비밀번호에 아이디나 이메일을 넣지 마세요." });
   }
+}
+
+export async function registerUser(input: z.infer<typeof registerSchema>): Promise<User> {
+  assertPasswordAllowed(input.password, input);
   const exists = await db().user.findFirst({ where: { OR: [{ email: input.email }, { handle: input.handle }] }, select: { email: true, handle: true } });
   if (exists?.handle === input.handle) throw conflict("이미 쓰고 있는 아이디예요.", { handle: "이미 쓰고 있는 아이디예요." });
   // 이메일 중복은 일반 메시지로(가입 여부 노출 최소화)

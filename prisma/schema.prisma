@@ -19,6 +19,8 @@ enum Role {
 enum UserStatus {
   ACTIVE
   SUSPENDED
+  /// 탈퇴(되돌릴 수 없음). 이름·이메일·아이디·소개·비밀번호를 지운 상태. D-46
+  WITHDRAWN
 }
 
 model User {
@@ -35,7 +37,9 @@ model User {
   isDemo       Boolean    @default(false)
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
+  withdrawnAt  DateTime?
 
+  passwordResets PasswordReset[]
   sessions      Session[]
   songs         Song[]         @relation("SongCreator")
   media         MediaFile[]
@@ -56,6 +60,19 @@ model Session {
   createdAt  DateTime @default(now())
   expiresAt  DateTime
   lastSeenAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+/// 비밀번호 재설정 링크(30분, 한 번). 쓰거나 새로 요청하면 지운다. D-47
+model PasswordReset {
+  id        String   @id @default(cuid())
+  /// 링크 토큰의 SHA-256. 원문은 메일에만 있다.
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
 
   @@index([userId])
 }

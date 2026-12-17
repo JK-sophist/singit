@@ -1,7 +1,7 @@
 /** 신고·게시중단·소명. 신고 접수만으로 게시물이 내려가지 않는다. 처리는 운영자만, 모든 처리는 감사 로그에 남는다. */
 import { z } from "zod";
 import type { Report as DbReport } from "@/generated/prisma/client";
-import { writeAudit } from "../audit";
+import { readAudit, writeAudit } from "../audit";
 import { db } from "../db";
 import { ApiError, conflict, forbidden, notFound } from "../errors";
 import { REPORT_REASON_KEY, toReport } from "../serialize";
@@ -44,7 +44,7 @@ const ACTION_LABEL = {
 
 export async function reportDtos(rows: DbReport[]) {
   const logs = rows.length
-    ? await db().auditLog.findMany({ where: { targetType: "report", targetId: { in: rows.map((r) => r.id) } }, orderBy: { at: "asc" } })
+    ? await readAudit({ where: { targetType: "report", targetId: { in: rows.map((r) => r.id) } }, orderBy: { at: "asc" } })
     : [];
   return rows.map((r) => toReport(r, logs));
 }

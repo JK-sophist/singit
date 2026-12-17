@@ -147,3 +147,14 @@
 
 - Firefox·WebKit 전체 실행은 마지막 변경(`X-Powered-By` 제거, 점검 스크립트 문구) 직전 빌드에서 했다.
 - 검증하지 못한 것: 실제 iPhone·Android 기기, 스크린리더 실사용, 부하·장시간 운영, 인터넷 공개 환경. WebKit은 사파리와 같은 엔진 계열이지만 iOS 사파리 자체는 아니다.
+
+## 회원 탈퇴·비밀번호 재설정 (2026-12-17, D-46·D-47)
+
+| 검사 | 결과 |
+|---|---|
+| `bash scripts/test.sh` | 종료코드 0, **257 passed**(unit 74 · api 53 · mobile-390 96 · pc-1440 34), BUILD_ID `SI_JEaU3D7mryl2eN-j2d` |
+| `bash scripts/test-browsers.sh` | 종료코드 0, **192 passed**(Firefox 96 · WebKit 96), 같은 빌드 |
+| 실증 컨테이너(`singit-drill`) | 기존 데이터 위 마이그레이션, 컨테이너 안 검사용 SMTP로 재설정 전 과정, 앱·프록시 로그에 토큰·이메일 없음 |
+| `npm audit` | 0건 |
+
+검증하지 못한 것: 실제 메일 업체를 통한 발송(TLS 접속·인증·스팸 분류), 실제 법률 기준에 맞는 보관 기간.

@@ -49,3 +49,7 @@
 
 ## 백업
 자동 백업은 아직 없다. 수동: `docker exec singit-postgres pg_dump -U singit singit > backup.sql`(+ `var/uploads` 복사).
+
+## 2026-12-17 탈퇴·비밀번호 재설정 (`20261217010000_withdrawal_password_reset`)
+- `UserStatus`에 `WITHDRAWN`, `User.withdrawnAt` 추가. 탈퇴한 행은 이름 ‘탈퇴한 회원’, 이메일 `<id>@withdrawn.invalid`, 아이디 `withdrawn_…`, 비밀번호 null.
+- `PasswordReset`: 토큰의 SHA-256, 만료 시각. 기존 데이터는 바꾸지 않는다.

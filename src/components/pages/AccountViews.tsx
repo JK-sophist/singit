@@ -133,6 +133,13 @@ export function LoginView() {
           {busy ? "확인하는 중…" : mode === "login" ? "로그인" : "가입하고 시작하기"}
         </button>
         <div className="mt-5 border-t border-silver-lo pt-4 text-[15px]">
+          {mode === "login" && (
+            <p>
+              <Link href="/password-reset" className="inline-flex min-h-[44px] items-center font-semibold text-blue underline underline-offset-4" data-testid="to-reset">
+                비밀번호를 잊었나요?
+              </Link>
+            </p>
+          )}
           {mode === "login" ? (
             <p>
               아직 계정이 없나요?{" "}
@@ -395,6 +402,9 @@ export function MyView() {
 
       <div className="mt-6 max-w-[320px]">
         <LogoutButton />
+        <Link href="/my/withdraw" className="mt-2 inline-flex min-h-[44px] items-center text-[15px] font-semibold text-blue underline underline-offset-4" data-testid="to-withdraw">
+          회원 탈퇴
+        </Link>
       </div>
     </PageScreen>
   );

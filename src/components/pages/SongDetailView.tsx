@@ -61,9 +61,13 @@ export function SongDetailView({ params }: { params: Promise<{ id: string }> }) 
       meta={
         <div className="flex flex-wrap items-end justify-between gap-2">
           <span>
-            <Link href={`/profile/${creator?.handle}`} className="underline underline-offset-4 hover:text-cream">
-              {creator?.name}
-            </Link>{" "}
+            {creator?.withdrawn ? (
+              creator.name
+            ) : (
+              <Link href={`/profile/${creator?.handle}`} className="underline underline-offset-4 hover:text-cream">
+                {creator?.name}
+              </Link>
+            )}{" "}
             작곡, {song.genre}, {song.voice}, <span className="whitespace-nowrap">빠르기 {song.bpm}</span>
           </span>
           <span className="badge-yellow">목소리 {v}</span>
@@ -119,9 +123,13 @@ export function SongDetailView({ params }: { params: Promise<{ id: string }> }) 
                   return (
                     <li key={c.id} className="flex items-center gap-3 py-3">
                       <span className="min-w-0 flex-1">
-                        <Link href={`/profile/${singer?.handle}`} className="block truncate text-[17px] font-bold hover:underline">
-                          {singer?.name ?? "가창자"}
-                        </Link>
+                        {singer?.withdrawn ? (
+                          <span className="block truncate text-[17px] font-bold">{singer.name}</span>
+                        ) : (
+                          <Link href={`/profile/${singer?.handle}`} className="block truncate text-[17px] font-bold hover:underline">
+                            {singer?.name ?? "가창자"}
+                          </Link>
+                        )}
                         <span className="block text-[14px] text-muted-blue">
                           {PLATFORM_LABEL[c.platform]}, {formatDate(c.createdAt)}
                           {c.note && `, ${c.note}`}

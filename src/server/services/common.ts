@@ -32,12 +32,14 @@ export async function closeExpiredChallenges(now = new Date()): Promise<number> 
 }
 
 export async function notify(tx: Tx, userId: string, kind: "cover" | "challenge" | "rights" | "report" | "system", text: string, href: string) {
+  // 탈퇴한 회원에게는 알림을 새로 쌓지 않는다
+  if (await tx.user.count({ where: { id: userId, status: "WITHDRAWN" } })) return;
   await tx.notification.create({ data: { userId, kind, text: text.slice(0, 200), href } });
 }
 
 export async function usersByIds(ids: Iterable<string>): Promise<User[]> {
   const list = Array.from(new Set(ids));
   if (list.length === 0) return [];
-  const rows = await db().user.findMany({ where: { id: { in: list } }, select: { id: true, handle: true, name: true, bio: true } });
+  const rows = await db().user.findMany({ where: { id: { in: list } }, select: { id: true, handle: true, name: true, bio: true, status: true } });
   return rows.map(publicUser);
 }

@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { request, type FullConfig } from "@playwright/test";
+import { startMailSink } from "./support/mail";
 import { AUTH_DIR, DEMO_ACCOUNTS, demoEmail, demoPassword, testEnv } from "./support/env";
 
 /**
@@ -28,4 +29,6 @@ export default async function globalSetup(config: FullConfig) {
     await ctx.storageState({ path: `${AUTH_DIR}/${handle}.json` });
     await ctx.dispose();
   }
+  // 돌려준 함수는 모든 검사가 끝난 뒤 실행된다
+  return external ? undefined : await startMailSink();
 }
