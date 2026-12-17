@@ -7,6 +7,7 @@
 #   status    상태
 #   logs      최근 로그
 #   check     배포 전 점검(시연 데이터·약한 설정·운영자 유무 등)
+#   mail …    메일 발송 등록: register | status | off | test --to 주소 (등록·해제 뒤 up을 다시 실행)
 #   admin …   운영자 계정 관리(scripts/create-admin.ts 인자)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -41,6 +42,11 @@ case "${1:-}" in
   status) need_env; compose ps -a ;;
   logs) need_env; compose logs --tail "${2:-100}" app proxy migrate ;;
   check) need_env; compose run --rm -T --no-deps tools npx tsx scripts/preflight.ts ;;
+  mail)
+    need_env; shift
+    if [ "${1:-}" = test ]; then compose run --rm -T --no-deps tools npx tsx scripts/mail.ts "$@"
+    else npx tsx scripts/mail.ts "${1:-}" --file "$ENV_FILE" "${@:2}"; fi
+    ;;
   admin) need_env; shift; compose run --rm --no-deps -e SINGIT_ADMIN_PASSWORD tools npx tsx scripts/create-admin.ts "$@" ;;
-  *) echo "사용: bash scripts/pilot.sh init|build|up|down|status|logs [줄수]|check|admin create --email … --handle … --name …" >&2; exit 2 ;;
+  *) echo "사용: bash scripts/pilot.sh init|build|up|down|status|logs [줄수]|check|mail register|admin create --email … --handle … --name …" >&2; exit 2 ;;
 esac

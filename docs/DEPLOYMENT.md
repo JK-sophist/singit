@@ -25,8 +25,16 @@ bash scripts/pilot.sh status | logs | down
 자동 리허설은 `scripts/pilot-rehearsal.ts`(localhost 전용, 검사 계정을 만든다). 결과 기록: `docs/audit/phase3/rehearsal.log`.
 리허설 볼륨(`singit-pilot_*`, `singit-drill_*`)에는 검사 계정이 남아 있다. 공개 서버는 새 서버·새 볼륨으로 시작한다.
 
-## 메일 발송 켜기
-`deploy/.env`에 `SMTP_HOST`·`SMTP_PORT`·`SMTP_USER`·`SMTP_PASSWORD`·`MAIL_FROM`·`SINGIT_PUBLIC_URL`을 넣고 `pilot.sh up`을 다시 실행한다. 빠진 값이 있으면 앱이 시작하지 않거나 503이 되므로 `pilot.sh check`로 확인한다. 실제 업체를 통한 발송과 스팸함 분류는 아직 확인하지 않았다.
+## 메일 발송 등록 (나중에, 따로)
+등록하지 않아도 서비스는 그대로 동작하고, 비밀번호 재설정 화면만 ‘준비 중’으로 나온다. 업체에서 SMTP 접속 정보를 받은 뒤:
+```bash
+bash scripts/pilot.sh mail register            # 값을 차례로 묻고 저장(비밀번호는 화면에 안 보임)
+bash scripts/pilot.sh up                       # 적용
+bash scripts/pilot.sh mail test --to 내주소     # 시험 메일 한 통
+bash scripts/pilot.sh mail status | off        # 확인 | 해제(비밀번호 삭제, 다시 up)
+```
+개발 서버는 `bash scripts/mail.sh register|status|off|test`를 쓰고 서버를 다시 시작한다. 다시 빌드할 필요는 없다. 값이 잘못되면 저장하지 않는다. 실제 업체를 통한 발송과 스팸함 분류는 아직 확인하지 않았다.
+
 백업에서 복구하면 백업 뒤에 탈퇴한 회원의 정보가 되살아난다. 복구한 뒤에는 그 사이 탈퇴를 다시 처리해야 한다.
 
 ## 백업과 복구

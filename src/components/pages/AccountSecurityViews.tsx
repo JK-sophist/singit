@@ -84,8 +84,23 @@ function PasswordReset() {
 
 function RequestReset() {
   const uid = useId();
+  const mailReady = useStore((s) => s.mailReady);
   const [sent, setSent] = useState(false);
   const { errors, busy, run } = useSubmit(uid);
+  if (!mailReady) {
+    return (
+      <PageScreen title="비밀번호 재설정">
+        <Paper>
+          <p className="text-[16px] font-semibold" data-testid="reset-unavailable">
+            재설정 메일은 아직 준비 중이에요. 지금은 비밀번호를 새로 정할 수 없어요.
+          </p>
+          <Link href="/login" className="btn-key mt-3 w-full">
+            로그인으로 돌아가기
+          </Link>
+        </Paper>
+      </PageScreen>
+    );
+  }
   if (sent) {
     return (
       <PageScreen title="메일을 확인하세요">

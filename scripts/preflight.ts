@@ -22,7 +22,7 @@ async function main() {
   check(e.COOKIE_SECURE === "true", "쿠키 Secure 고정", "COOKIE_SECURE=true로 두세요");
   check((e.RATE_LIMIT_SCALE ?? "1") === "1", "요청 제한 배수 1", "검사용 배수가 남아 있습니다");
   check(url.password.length >= 20 && !/CHANGE_ME/i.test(url.password), "DB 비밀번호 길이", "20자 이상 무작위 값으로 바꾸세요");
-  if (!e.SMTP_HOST) row("주의", "메일 발송 꺼짐", "비밀번호를 잊은 회원이 스스로 재설정할 수 없습니다(SMTP_HOST 등 설정)");
+  if (!e.SMTP_HOST) row("주의", "메일 발송 꺼짐", "비밀번호를 잊은 회원이 스스로 재설정할 수 없습니다(등록: bash scripts/pilot.sh mail register)");
   else {
     check(!!e.MAIL_FROM && /^https:\/\/[^/?#\s]+$/.test(e.SINGIT_PUBLIC_URL ?? "") && !e.SMTP_USER === !e.SMTP_PASSWORD, "메일 발송 설정", "MAIL_FROM, https SINGIT_PUBLIC_URL, SMTP_USER·SMTP_PASSWORD를 확인하세요");
   }

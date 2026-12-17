@@ -2,6 +2,8 @@
 services:
   app:
     networks: [internal, mail_out]
+  tools: # 시험 메일(pilot.sh mail test)
+    networks: [internal, mail_out]
 
 networks:
   mail_out: {}

@@ -158,3 +158,6 @@
 | `npm audit` | 0건 |
 
 검증하지 못한 것: 실제 메일 업체를 통한 발송(TLS 접속·인증·스팸 분류), 실제 법률 기준에 맞는 보관 기간.
+
+### 메일 등록 명령 (2026-12-17)
+`bash scripts/test.sh` 종료코드 0, **260 passed**(unit 76 · api 53 · mobile-390 97 · pc-1440 34), BUILD_ID `dmI7R0NUeGUygTtMcyFc6`. Firefox·WebKit은 계정 화면 검사만 다시 실행해 8 passed. 실증 구성에서 등록·잘못된 값 거부·해제·미등록 시 `mailReady:false`를 확인했다. 시험 메일은 로컬 검사용 서버로만 보냈다.

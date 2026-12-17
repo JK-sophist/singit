@@ -67,3 +67,15 @@ test("MY에서 탈퇴하면 로그아웃되고, 내 커버는 '탈퇴한 회원'
   await page.goto("/my");
   await expect(at("login-required")).toBeVisible();
 });
+
+test("메일을 등록하기 전에는 재설정 화면이 준비 중이라고 알리고 입력을 받지 않는다", async ({ page }) => {
+  await page.route("**/api/auth/me", async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    expect(body.data.mailReady).toBe(true); // 검사 서버에는 등록돼 있다
+    await route.fulfill({ response: res, json: { ...body, data: { ...body.data, mailReady: false } } });
+  });
+  await page.goto("/password-reset");
+  await expect(page.getByTestId("reset-unavailable")).toBeVisible();
+  await expect(page.getByTestId("reset-email")).toHaveCount(0);
+});

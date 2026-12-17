@@ -43,6 +43,8 @@ interface State {
   me: Me | null;
   /** 서버가 시연 모드(SINGIT_DEMO_MODE=true)로 실행 중인지. 헤더 DEMO 표시에 쓴다 */
   demoMode: boolean;
+  /** 메일 발송 등록 여부. 확인 전·확인 실패 때는 true로 두고 서버 응답에 맡긴다 */
+  mailReady: boolean;
   notices: Notice[];
   /** 로그인 확인과 카탈로그 첫 로딩이 끝났는지 */
   hydrated: boolean;
@@ -258,6 +260,7 @@ export const useStore = create<State>()(
       users: {},
       me: null,
       demoMode: false,
+      mailReady: true,
       notices: [],
       hydrated: false,
       loadError: null,
@@ -271,11 +274,11 @@ export const useStore = create<State>()(
 
       boot: async () => {
         try {
-          const { user, demoMode } = await apiFetch<{ user: Me | null; csrfToken: string; demoMode: boolean }>("/api/auth/me");
+          const { user, demoMode, mailReady } = await apiFetch<{ user: Me | null; csrfToken: string; demoMode: boolean; mailReady: boolean }>("/api/auth/me");
           // 로그인 상태면 서버 예약 목록을 받기 전까지 'loading': 그 사이 누른 예약을 빈 목록 기준으로 저장해 덮어쓰지 않는다
           resetQueueSync();
           const gen = queueGen;
-          set({ me: user, demoMode, queueSync: user ? QUEUE_LOADING : QUEUE_IDLE });
+          set({ me: user, demoMode, mailReady, queueSync: user ? QUEUE_LOADING : QUEUE_IDLE });
           await get().refreshCatalog();
           if (user && gen === queueGen) await loadPrivate(user);
           set({ hydrated: true, loadError: null });

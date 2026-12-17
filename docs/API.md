@@ -17,7 +17,7 @@
 ## 인증·계정
 | 메서드 | 경로 | 권한 | 설명 |
 |---|---|---|---|
-| GET | `/api/auth/me` | 공개 | 현재 사용자(없으면 null)와 CSRF 토큰. CSRF 쿠키 발급 |
+| GET | `/api/auth/me` | 공개 | 현재 사용자(없으면 null)와 CSRF 토큰, `demoMode`, `mailReady`(메일 등록 여부). CSRF 쿠키 발급 |
 | POST | `/api/auth/register` | 공개 | `{email, password, handle, name}`. 가입 후 로그인. 제한 IP 10/시간·전체 200/시간 |
 | POST | `/api/auth/login` | 공개 | `{email, password}`. 실패 문구는 계정 존재와 무관하게 같음. 제한 IP 20·계정 10·전체 600 /15분 |
 | POST | `/api/auth/logout` | 공개 | 세션 삭제 |
