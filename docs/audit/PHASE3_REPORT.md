@@ -17,7 +17,15 @@
 테스트 자체의 문제도 고쳤다: 로그인 제한 테스트가 15분 경계를 지나면 실패, 홈 준비 전 클릭.
 
 ## 2. 검사 결과
-`docs/TEST_REPORT.md`의 Phase 3 표. 기본 246 passed, Firefox·WebKit 186 passed, 실패·건너뜀 0.
+**최신(`0d6da5b`, 빌드 `dmI7R0NUeGUygTtMcyFc6`): 기본 260 passed**, 실패·건너뜀 0.
+
+| 시점 | 기본(`test.sh`) | Firefox·WebKit |
+|---|---|---|
+| Phase 3 본 작업(`6e67721`) | 246 passed | 전체 186 passed |
+| 탈퇴·비밀번호 재설정(`ef3fa98`, 빌드 `SI_JEaU3D7mryl2eN-j2d`) | - | 전체 192 passed |
+| 메일 등록 명령(`0d6da5b`, 최신) | 260 passed | 계정 화면 8건만 다시 실행, 8 passed |
+
+최신 빌드에서 두 엔진 전체를 다시 돌리지는 않았다. 자세한 표는 `docs/TEST_REPORT.md`.
 
 ## 3. 배포 준비
 - `deploy/`(Dockerfile, Compose, Caddy), `scripts/pilot.sh`, `preflight.ts`, `backup.sh`, `pilot-rehearsal.ts`. 사용법과 공개 전 조건은 `docs/DEPLOYMENT.md`.
@@ -32,3 +40,5 @@
 
 ## 5. 추가 (2026-12-17)
 4장의 ‘회원 탈퇴, 비밀번호 재설정 없음’은 사용자 결정 뒤 구현했다(D-46, D-47). 메일 업체 선정과 실제 발송 확인, 가입 동의 화면은 남아 있다.
+
+이후 작업은 `PHASE4_REPORT.md`.

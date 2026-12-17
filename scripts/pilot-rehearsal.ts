@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
+import { LEGAL_VERSION } from "../src/content/legal";
 import { request, type APIRequestContext } from "@playwright/test";
 
 const [cmd, port = "8443"] = process.argv.slice(2);
@@ -37,11 +38,10 @@ async function main() {
     const home = await (await anon.ctx.get("/")).text();
     assert.ok(!home.includes(">DEMO<"));
     assert.equal((await (await anon.ctx.get("/api/auth/me")).json()).data.demoMode, false);
-    assert.deepEqual((await (await anon.ctx.get("/api/catalog")).json()).data.songs, []);
-    ok("시연 모드 꺼짐, 시연 곡 없음");
+    ok("시연 모드 꺼짐(시연 데이터 유무는 pilot.sh check가 DB에서 확인)");
     const h = `pilot_${randomBytes(4).toString("hex")}`;
     const u = await client();
-    const reg = await u.post("/api/auth/register", { email: `${h}@example.test`, password, handle: h, name: "리허설" });
+    const reg = await u.post("/api/auth/register", { email: `${h}@example.test`, password, handle: h, name: "리허설", agreeTerms: true, agreePrivacy: true, legalVersion: LEGAL_VERSION });
     assert.equal(reg.status(), 201);
     const cookies = reg.headersArray().filter((x) => x.name.toLowerCase() === "set-cookie" && x.value.startsWith("singit_session"));
     assert.ok(cookies.length === 1 && /Secure/i.test(cookies[0].value) && /HttpOnly/i.test(cookies[0].value));
@@ -56,7 +56,7 @@ async function main() {
     assert.equal(song.integrity.sha256, createHash("sha256").update(mp3).digest("hex"));
     assert.equal((await anon.ctx.get(`/api/songs/${song.id}`)).status(), 404);
     ok("업로드(ffprobe·저장소 동작), 권리 확인 전 비공개");
-    const admin = await login("pilot-admin@example.test");
+    const admin = await login(process.env.REHEARSAL_ADMIN_EMAIL ?? "pilot-admin@example.test");
     assert.equal((await admin.post(`/api/admin/songs/${song.id}/rights`, { to: "confirmed", reason: "" })).status(), 200);
     const pub = (await (await anon.ctx.get(`/api/songs/${song.id}`)).json()).data.songs[0];
     assert.equal(await sha(anon.ctx, pub.audioUrl), song.integrity.sha256);

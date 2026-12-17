@@ -52,3 +52,5 @@ next-env.d.ts
 # Phase 2: 업로드 저장소, Prisma 생성 코드
 /var/
 /src/generated/
+# 백업 암호화 열쇠
+**/*.key

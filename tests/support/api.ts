@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { request as pwRequest, type APIRequestContext, type Page } from "@playwright/test";
+import { LEGAL_VERSION } from "../../src/content/legal";
 import { authState, demoPassword, type DemoHandle } from "./env";
 
 /**
@@ -10,6 +11,8 @@ import { authState, demoPassword, type DemoHandle } from "./env";
  */
 
 export const BASE = () => process.env.E2E_BASE_URL?.replace(/\/$/, "") ?? `http://localhost:${process.env.E2E_PORT ?? 3100}`;
+/** 가입 필수 동의 */
+export const AGREE = { agreeTerms: true, agreePrivacy: true, legalVersion: LEGAL_VERSION };
 const uniq = () => `${Date.now().toString(36)}${randomBytes(3).toString("hex")}`;
 
 export interface Client {
@@ -60,7 +63,7 @@ export async function newUser(name = "검사"): Promise<TestUser> {
   const handle = `t_${id}`.slice(0, 20);
   const email = `${handle}@example.test`;
   const password = `Pw-${randomBytes(9).toString("base64url")}`;
-  const r = await api.post<{ user: { id: string } }>("/api/auth/register", { email, password, handle, name: `${name}${id.slice(-4)}` });
+  const r = await api.post<{ user: { id: string } }>("/api/auth/register", { email, password, handle, name: `${name}${id.slice(-4)}`, ...AGREE });
   return { id: r.user.id, handle, name: `${name}${id.slice(-4)}`, email, password, api };
 }
 

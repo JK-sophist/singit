@@ -3,6 +3,8 @@ import { z } from "zod";
 import type { User } from "@/generated/prisma/client";
 import { db } from "./db";
 import { badRequest, conflict, unauthorized, ApiError } from "./errors";
+import { LEGAL_VERSION } from "@/content/legal";
+import { consentRows } from "./legal";
 import { burnPasswordTime, hashPassword, verifyPassword } from "./password";
 
 /** 다른 사람에게 보여도 되는 정보만 */
@@ -31,7 +33,16 @@ export const nameSchema = z
   .max(20, "이름은 20자 이하로 써 주세요.")
   .refine((s) => !/[<>\u0000-\u001f]/.test(s), "이름에 쓸 수 없는 문자가 있어요.");
 
-export const registerSchema = z.object({ email: emailSchema, password: passwordSchema, handle: handleSchema, name: nameSchema });
+export const registerSchema = z.object({
+  email: emailSchema,
+  password: passwordSchema,
+  handle: handleSchema,
+  name: nameSchema,
+  /** JSON boolean true만 인정한다. 화면에 보여 준 버전과 지금 버전이 같아야 한다(D-48) */
+  agreeTerms: z.literal(true, { message: "이용약관에 동의해야 가입할 수 있어요." }),
+  agreePrivacy: z.literal(true, { message: "개인정보 수집·이용에 동의해야 가입할 수 있어요." }),
+  legalVersion: z.string().max(40),
+});
 export const loginSchema = z.object({ email: emailSchema, password: z.string().min(1, "비밀번호를 입력해 주세요.").max(128) });
 export const profileSchema = z.object({
   name: nameSchema.optional(),
@@ -46,6 +57,7 @@ export function assertPasswordAllowed(password: string, who: { handle: string; e
 }
 
 export async function registerUser(input: z.infer<typeof registerSchema>): Promise<User> {
+  if (input.legalVersion !== LEGAL_VERSION) throw new ApiError(409, "LEGAL_CHANGED", "약관이 바뀌었어요. 화면을 새로고침해 새 내용을 확인한 뒤 다시 동의해 주세요.");
   assertPasswordAllowed(input.password, input);
   const exists = await db().user.findFirst({ where: { OR: [{ email: input.email }, { handle: input.handle }] }, select: { email: true, handle: true } });
   if (exists?.handle === input.handle) throw conflict("이미 쓰고 있는 아이디예요.", { handle: "이미 쓰고 있는 아이디예요." });
@@ -53,7 +65,7 @@ export async function registerUser(input: z.infer<typeof registerSchema>): Promi
   if (exists) throw conflict("이 이메일로는 가입할 수 없어요.", { email: "이 이메일로는 가입할 수 없어요." });
   const passwordHash = await hashPassword(input.password);
   try {
-    return await db().user.create({ data: { email: input.email, handle: input.handle, name: input.name, passwordHash } });
+    return await db().user.create({ data: { email: input.email, handle: input.handle, name: input.name, passwordHash, consents: { create: consentRows() } } });
   } catch (e) {
     if ((e as { code?: string }).code === "P2002") throw conflict("이미 쓰고 있는 아이디나 이메일이에요.");
     throw e;

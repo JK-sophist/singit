@@ -4,7 +4,7 @@ import path from "node:path";
 import { expect, request, test } from "@playwright/test";
 import pg from "pg";
 import { dbQuery } from "../support/db";
-import { addCover, asDemo, BASE, client, newChallenge, newUser, publicSong, uniqueMp3, uploadSong, youtubeUrl } from "../support/api";
+import { AGREE, addCover, asDemo, BASE, client, newChallenge, newUser, publicSong, uniqueMp3, uploadSong, youtubeUrl } from "../support/api";
 import { demoEmail, testEnv } from "../support/env";
 
 /**
@@ -35,13 +35,13 @@ test.describe("CSRF", () => {
 test.describe("인증·세션", () => {
   test("회원가입 입력 검증: 필드별 오류, 아이디·이메일이 든 비밀번호 거부, 이름의 꺾쇠 거부", async () => {
     const c = await client();
-    const bad = await c.ctx.post("/api/auth/register", { data: { email: "nope", password: "short", handle: "A!", name: "" }, headers: { "x-csrf-token": c.csrf } });
+    const bad = await c.ctx.post("/api/auth/register", { data: { email: "nope", password: "short", handle: "A!", name: "", ...AGREE }, headers: { "x-csrf-token": c.csrf } });
     expect(bad.status()).toBe(400);
     expect(Object.keys((await errOf(bad)).fields ?? {})).toEqual(expect.arrayContaining(["email", "password", "handle", "name"]));
     const h = `u_${randomBytes(4).toString("hex")}`;
-    const withHandle = await c.ctx.post("/api/auth/register", { data: { email: `${h}@example.test`, password: `${h}-password`, handle: h, name: "검사" }, headers: { "x-csrf-token": c.csrf } });
+    const withHandle = await c.ctx.post("/api/auth/register", { data: { email: `${h}@example.test`, password: `${h}-password`, handle: h, name: "검사", ...AGREE }, headers: { "x-csrf-token": c.csrf } });
     expect(withHandle.status()).toBe(400);
-    const xss = await c.ctx.post("/api/auth/register", { data: { email: `${h}x@example.test`, password: "long-enough-pw-1", handle: `${h}x`, name: "<script>" }, headers: { "x-csrf-token": c.csrf } });
+    const xss = await c.ctx.post("/api/auth/register", { data: { email: `${h}x@example.test`, password: "long-enough-pw-1", handle: `${h}x`, name: "<script>", ...AGREE }, headers: { "x-csrf-token": c.csrf } });
     expect(xss.status()).toBe(400);
   });
 

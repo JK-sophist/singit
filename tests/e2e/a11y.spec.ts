@@ -99,7 +99,11 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
         await expect(visible(page, ready).first()).toBeVisible();
         await scan(page, path);
       }
-      for (const path of ["/challenges", "/challenges/ch1", "/challenges/new", "/proof", "/notifications", "/admin", "/profile/dalmuri", "/no-such-page"]) {
+      await page.goto("/login");
+      await visible(page, "to-register").click();
+      await expect(visible(page, "auth-agreeTerms")).toBeVisible();
+      await scan(page, "회원가입");
+      for (const path of ["/legal/terms", "/legal/privacy", "/challenges", "/challenges/ch1", "/challenges/new", "/proof", "/notifications", "/admin", "/profile/dalmuri", "/no-such-page"]) {
         await page.goto(path);
         await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true }).first()).toBeVisible();
         await page.waitForLoadState("networkidle");

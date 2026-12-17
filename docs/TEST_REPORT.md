@@ -1,5 +1,19 @@
 # TEST_REPORT — 검증 결과
 
+## Phase 4 (2026-12-17)
+빌드 `z8eAIaw8sUrfiAJnevFqO`. `bash scripts/test.sh` 종료코드 0.
+
+| 프로젝트 | 수 | 추가된 것 |
+|---|---|---|
+| unit | 78 | 동시 요청 나눠 쓰기(`share-next.spec.ts`) |
+| api | 55 | 가입 동의 조건·기록, 탈퇴 뒤 보존(`consent.spec.ts`) |
+| mobile-390 | 98 | 가입 동의 흐름, 회원가입·약관 화면 접근성 |
+| pc-1440 | 34 | |
+| **합계** | **265** | 실패·건너뜀 0 |
+| Firefox / WebKit | 98 / 98 | 전체 회귀, 같은 빌드 |
+
+백업·복구·감시·부하 리허설은 `docs/audit/PHASE4_REPORT.md`.
+
 ## Phase 2 (2026-12-15)
 
 환경: Ubuntu 24.04, Node.js 22, Next.js 16.5.1, Prisma 7.10.1, PostgreSQL 17(docker), FFmpeg 6.1.1, Playwright 1.66.0

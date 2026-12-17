@@ -45,8 +45,11 @@ services:
   migrate:
     image: singit-tools:${SINGIT_VERSION:-local}
     build: { context: .., dockerfile: deploy/Dockerfile, target: tools }
-    command: ["npx", "prisma", "migrate", "deploy"]
-    environment: *app-env
+    # 표 소유자(singit)로 구조를 바꾼 뒤, 앱 전용 계정(singit_app)에 필요한 권한만 준다
+    command: ["sh", "-c", "npx prisma migrate deploy && npx tsx scripts/db-role.ts"]
+    environment:
+      <<: *app-env
+      SINGIT_APP_DB_PASSWORD: ${SINGIT_APP_DB_PASSWORD:?bash scripts/pilot.sh up 이 만들어 줍니다}
     depends_on: { db: { condition: service_healthy } }
     networks: [internal]
     logging: *logging
@@ -56,7 +59,9 @@ services:
     build: { context: .., dockerfile: deploy/Dockerfile, target: app }
     restart: unless-stopped
     init: true
-    environment: *app-env
+    environment:
+      <<: *app-env
+      DATABASE_URL: postgresql://singit_app:${SINGIT_APP_DB_PASSWORD}@db:5432/singit
     depends_on:
       db: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }

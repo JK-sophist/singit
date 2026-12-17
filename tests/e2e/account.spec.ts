@@ -79,3 +79,25 @@ test("메일을 등록하기 전에는 재설정 화면이 준비 중이라고 �
   await expect(page.getByTestId("reset-unavailable")).toBeVisible();
   await expect(page.getByTestId("reset-email")).toHaveCount(0);
 });
+
+test("가입할 때 약관을 읽고 동의해야 하며, 초안이면 초안이라고 알린다", async ({ page }) => {
+  const at = (id: string) => page.getByTestId(id).filter({ visible: true });
+  const h = `s_${Date.now().toString(36)}`;
+  await page.goto("/login");
+  await at("to-register").click();
+  const [doc] = await Promise.all([page.waitForEvent("popup"), page.getByRole("link", { name: "이용약관 내용 보기(새 창)" }).click()]);
+  await expect(doc.getByRole("heading", { level: 1, name: "이용약관" })).toBeVisible();
+  await expect(doc.getByTestId("legal-draft")).toBeVisible();
+  await doc.close();
+  await at("auth-email").fill(`${h}@example.test`);
+  await at("auth-password").fill("Long-enough-9x");
+  await at("auth-handle").fill(h);
+  await at("auth-name").fill("가입자");
+  await at("auth-agreeTerms").check();
+  await at("auth-submit").click();
+  await expect(at("auth-agreePrivacy")).toBeFocused();
+  await expect(page.getByText("개인정보 수집·이용에 동의해야 가입할 수 있어요.")).toBeVisible();
+  await at("auth-agreePrivacy").check();
+  await at("auth-submit").click();
+  await expect(page.getByRole("heading", { level: 1, name: "가입자" })).toBeVisible();
+});

@@ -52,4 +52,5 @@
 
 ## 2026-12-17 탈퇴·비밀번호 재설정 (`20261217010000_withdrawal_password_reset`)
 - `UserStatus`에 `WITHDRAWN`, `User.withdrawnAt` 추가. 탈퇴한 행은 이름 ‘탈퇴한 회원’, 이메일 `<id>@withdrawn.invalid`, 아이디 `withdrawn_…`, 비밀번호 null.
+- `Consent`(`20261217020000_signup_consent`): 가입 동의. 문서(terms·privacy), 버전, 문구 SHA-256, 시각. 기존 회원의 행은 만들지 않는다.
 - `PasswordReset`: 토큰의 SHA-256, 만료 시각. 기존 데이터는 바꾸지 않는다.

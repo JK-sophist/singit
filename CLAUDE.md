@@ -2,7 +2,7 @@
 
 # SINGIT 작업 규칙
 
-진행 단계: **Phase 3(테스트·실증 배포 준비) 완료, 사용자 확인 대기. 인터넷 공개·결제·외부 타임스탬프는 승인 전 금지.** 현재 상태와 다음 할 일은 `docs/PROGRESS.md`.
+진행 단계: **Phase 4(공개 전 남은 항목 중 로컬 작업) 완료, 사용자 확인 대기. 인터넷 공개·결제·외부 타임스탬프는 승인 전 금지.** 현재 상태와 다음 할 일은 `docs/PROGRESS.md`.
 
 ## 우선순위 (충돌 시 위가 이김)
 1. `specs/MASTER_V1.0.md` — 원 지시문. 제품 정책 변경 금지 항목 포함.
@@ -37,12 +37,14 @@
 - 홈은 화면 높이 664px(아이폰 사파리)·553px에서도 조작부가 도크 위에 있어야 한다. 844px에서만 보고 판단하지 않는다(D-45).
 - 새 API 라우트가 로그인 없이 열려야 하면 `tests/api/coverage.spec.ts`의 `PUBLIC`에 이유와 함께 적는다.
 - 감사 로그를 화면·API에 내보낼 때는 `readAudit`만 쓴다(탈퇴한 회원의 이름을 가림, D-46). `auditLog`를 직접 조회하면 이름이 샌다.
+- 약관 문구는 `src/content/legal.ts`가 원본. 문구를 바꾸면 `LEGAL_VERSION`도 바꾼다(동의 기록의 기준, D-48). `final`로 바꾸는 것은 법률 검토 뒤 사용자만 정한다.
+- 새 표를 추가하면 실증의 앱 계정 권한은 `scripts/db-role.ts`가 준다. 추가만 해야 하는 기록이면 그 파일의 REVOKE에 넣는다(D-49).
 - 메일은 `src/server/mail.ts`로만 보낸다. 검사 서버는 `tests/support/mail.ts`의 로컬 SMTP(3125)로 받는다. 실제 업체 연결은 사용자 승인 사항.
 
 ## 명령
 - 수정본 검수: `bash scripts/review.sh`(→ 127.0.0.1:3001, `.next-review`, 실행 중인 3000번·`.next`를 건드리지 않음) / `review.sh stop`. 실행 중 주소에 회귀: `E2E_BASE_URL=http://127.0.0.1:3001 npx playwright test`. “서버가 200을 준다 = 최신 빌드”로 가정하지 말고 BUILD_ID를 확인한다
 - `bash scripts/setup.sh`(.env 생성·DB·마이그레이션·시드) / `start.sh [포트]` / `stop.sh` / `test.sh` (lint→typecheck→build→db→migrate-test→Playwright, E2E는 3100 포트, 빌드는 `.next-test`) / `db.sh up|down|status|migrate|migrate-test|seed-demo` / `admin.sh create`
-- `bash scripts/test-browsers.sh`: Firefox·WebKit(먼저 `test.sh`로 빌드, 같은 환경변수) / `pilot.sh init|build|up|down|check`: 실증 컨테이너(`127.0.0.1:8443`) / `backup.sh create|restore-test`
+- `bash scripts/test-browsers.sh`: Firefox·WebKit(먼저 `test.sh`로 빌드, 같은 환경변수) / `pilot.sh init|build|up|down|check`: 실증 컨테이너(`127.0.0.1:8443`) / `backup.sh keygen|create|nightly|restore-test|restore` / `monitor.sh` / `npx tsx scripts/load-test.ts 포트`(localhost 전용)
 - E2E에서 의도한 네트워크 실패(음원 차단, 없는 주소)는 `expectFailure(/URL 패턴/)`으로 명시해야 통과한다.
 - 화면 캡처: 서버 실행 후 `node scripts/capture-screens.mjs http://localhost:3000 docs/design/screenshots`
 

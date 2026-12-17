@@ -1,0 +1,8 @@
+▲ Next.js 16.5.1
+- Local:         http://127.0.0.1:3702
+- Network:       http://127.0.0.1:3702
+✓ Ready in 182ms
+⚠ Warning: Next.js ignored package-lock.json in /home/huhjk because it is outside the current Git repository (/home/huhjk/inven/project/singit).
+ To use this directory, set `outputFileTracingRoot` in your Next.js config.
+
+✓ Running next.config.ts took 60ms

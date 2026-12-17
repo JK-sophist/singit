@@ -1,0 +1,82 @@
+$ pilot.sh up
+[pilot] 실행 중: https://localhost:8453
+  → 종료코드 0
+$ admin create
+[admin] 운영자 계정 생성: adm_31641
+  → 종료코드 0
+$ check
+[통과] 시연 모드 꺼짐
+[통과] 쿠키 Secure 고정
+[통과] 요청 제한 배수 1
+[통과] DB 비밀번호 길이
+[주의] 메일 발송 꺼짐 — 비밀번호를 잊은 회원이 스스로 재설정할 수 없습니다(등록: bash scripts/pilot.sh mail register)
+[통과] ffprobe 실행
+[통과] 업로드 저장소 읽기
+[통과] 마이그레이션 완료
+[통과] 시연 데이터 없음
+[통과] 운영자 계정
+[주의] 리허설 계정이 남아 있음 — @example.test 7개. 공개 서버는 새 볼륨으로 시작하세요
+[통과] 앱 DB 계정 권한 최소화
+[통과] 감사 로그 수정·삭제 차단
+[주의] 약관·개인정보 안내가 초안 — 법률 검토 뒤 src/content/legal.ts를 확정하세요
+[주의] 접속 주소가 localhost(리허설)
+[주의] 사람이 확인할 공개 전 조건 — 약관·개인정보 법률 검토, 공개 승인, 백업 예약 (docs/DEPLOYMENT.md)
+
+자동 점검 통과
+  → 종료코드 0
+$ 리허설 create
+[통과] 시연 모드 꺼짐(시연 데이터 유무는 pilot.sh check가 DB에서 확인)
+[통과] 가입, 세션 쿠키 Secure·HttpOnly
+[통과] 업로드(ffprobe·저장소 동작), 권리 확인 전 비공개
+[통과] 운영자 확인 뒤 공개, 프록시를 거친 음원이 원본과 같음(Range 206)
+  → 종료코드 0
+앱 접속 계정: singit_app
+$ nightly(암호화·복구 확인·외부 복사)
+[backup] 완료: var/backups/singit-drill-20261217T061056Z (188K, 암호화 yes)
+[backup] 복구한 DB: users=8 songs=2 covers=0 challenges=0 reports=0 media=2 audit=11
+[backup] 복구 확인 통과: 음원 2개의 SHA-256이 DB 기록과 같음
+[backup] 외부 복사 확인: .run/drill-copy/singit-drill-20261217T061056Z
+  → 종료코드 0
+db.dump.gpg
+SHA256SUMS
+TARGET
+uploads.tar.gpg
+PGP symmetric key encrypted data - AES with 256-bit key salted & iterated - SHA512 .
+$ monitor(정상)
+[monitor] 2026-12-17T06:10:59Z 정상
+  → 종료코드 0
+--- 백업 뒤 탈퇴 → 옛 백업을 빈 서버(singit-drill3)로 복구
+로그인 200
+탈퇴 200
+곡 조회 404
+$ withdrawals
+[backup] 탈퇴 목록 1명(회원 ID만)
+  → 종료코드 0
+$ restore(데이터 있는 서버 → 거부해야 함)
+[backup] 대상이 비어 있지 않아 멈췄습니다(테이블 15개). 빈 서버에서 DB만 띄운 뒤 복구하세요(docs/DEPLOYMENT.md).
+  → 종료코드 1
+[pilot] .run/drill3.env 생성(권한 600)
+$ restore(탈퇴 목록 없음 → 거부해야 함)
+[backup] 탈퇴 목록(withdrawn-*.txt)이 없습니다. 백업 뒤 탈퇴한 회원이 되살아날 수 있습니다. 그래도 복구하려면 SINGIT_NO_WITHDRAWN_LIST=yes
+  → 종료코드 1
+$ restore(빈 서버)
+[backup] 복구 완료: users=8 songs=2 covers=0 challenges=0 reports=0 media=2 audit=11
+[backup] 다음: bash scripts/pilot.sh up (서비스를 열기 전에 탈퇴 목록을 다시 처리합니다)
+  → 종료코드 0
+$ pilot.sh up(복구 서버)
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.prisma.
+{"t":"2026-12-17T06:11:22.260Z","level":"info","event":"user.withdrawn","userId":"cmxr5uxpr000007qfpcqsusfv"}
+[withdraw] 탈퇴 목록 1명 중 1명을 다시 처리했습니다.
+[pilot] 실행 중: https://localhost:8473
+  → 종료코드 0
+로그인 401
+곡 조회 404
+$ monitor(DB 중지)
+[monitor] 2026-12-17T06:11:48Z 서비스 응답 이상(상태 503), 확인된 백업 없음
+  → 종료코드 1
+--- 약관이 초안이면 바깥에 여는 설정을 거부
+$ pilot.sh up(SINGIT_BIND=0.0.0.0 → 거부해야 함)
+[pilot] 약관·개인정보 안내가 아직 초안입니다. 법률 검토 뒤 src/content/legal.ts를 확정해야 바깥에 열 수 있습니다.
+  → 종료코드 2

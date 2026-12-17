@@ -29,6 +29,12 @@ async function main() {
     return;
   }
 
+  if (cmd === "alert") {
+    const { sendMail } = await import("../src/server/mail");
+    if (!(await sendMail("alert", arg("to") ?? "", "서버 점검 알림", `${arg("text") ?? ""}\n\n${new Date().toISOString()}\n`))) process.exitCode = 1;
+    return;
+  }
+
   const file = arg("file");
   if (!file) throw new Error("--file이 필요합니다.");
   const https = file !== ".env"; // 실증 구성은 https 주소만

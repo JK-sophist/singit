@@ -6,6 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { access, constants } from "node:fs/promises";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { LEGAL_STATUS } from "../src/content/legal";
 import { PrismaClient } from "../src/generated/prisma/client";
 
 let failed = 0;
@@ -46,12 +47,16 @@ async function main() {
     check((await db.user.count({ where: { role: "ADMIN", status: "ACTIVE" } })) > 0, "운영자 계정", "bash scripts/pilot.sh admin create …");
     const test = await db.user.count({ where: { email: { endsWith: "@example.test" } } });
     if (test) row("주의", "리허설 계정이 남아 있음", `@example.test ${test}개. 공개 서버는 새 볼륨으로 시작하세요`);
+    const role = await db.$queryRaw<{ bad: boolean }[]>`SELECT rolsuper OR has_table_privilege('singit_app', '"AuditLog"', 'UPDATE,DELETE,TRUNCATE') OR pg_has_role('singit_app', 'singit', 'MEMBER') AS bad FROM pg_roles WHERE rolname = 'singit_app'`;
+    check(role.length === 1 && !role[0].bad, "앱 DB 계정 권한 최소화", "pilot.sh up을 다시 실행하세요");
     const trg = await db.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM pg_trigger WHERE tgrelid = '"AuditLog"'::regclass AND NOT tgisinternal AND tgenabled <> 'D'`;
     check(Number(trg[0].n) > 0, "감사 로그 수정·삭제 차단", "DB 트리거가 없거나 꺼져 있습니다");
   } finally {
     await db.$disconnect();
   }
 
+  const local = (e.SINGIT_SITE_ADDRESS ?? "localhost") === "localhost";
+  if (LEGAL_STATUS === "draft") row(local ? "주의" : "실패", "약관·개인정보 안내가 초안", "법률 검토 뒤 src/content/legal.ts를 확정하세요");
   if ((e.SINGIT_SITE_ADDRESS ?? "localhost") === "localhost") row("주의", "접속 주소가 localhost(리허설)");
   else if (!(Number(e.SINGIT_HSTS_SECONDS) > 0)) row("주의", "HSTS 꺼짐", "HTTPS 확인 뒤 SINGIT_HSTS_SECONDS를 올리세요");
   row("주의", "사람이 확인할 공개 전 조건", "약관·개인정보 법률 검토, 공개 승인, 백업 예약 (docs/DEPLOYMENT.md)");

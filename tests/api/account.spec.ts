@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addCover, asDemo, BASE, client, newChallenge, newUser, publicSong, uploadSong, type TestUser } from "../support/api";
+import { AGREE, addCover, asDemo, BASE, client, newChallenge, newUser, publicSong, uploadSong, type TestUser } from "../support/api";
 import { dbQuery } from "../support/db";
 import { mailsTo, resetLink } from "../support/mail";
 
@@ -68,7 +68,7 @@ test.describe("회원 탈퇴(D-46)", () => {
 
     // 같은 이메일·아이디로 새로 가입할 수 있고, 옛 자료와 이어지지 않는다
     const fresh = await client();
-    const again = await send(fresh, "/api/auth/register", { email: u.email, password: u.password, handle: u.handle, name: "다시" });
+    const again = await send(fresh, "/api/auth/register", { email: u.email, password: u.password, handle: u.handle, name: "다시", ...AGREE });
     expect(again.status()).toBe(201);
     expect((await fresh.get<{ songs: unknown[]; covers: unknown[] }>("/api/me"))).toMatchObject({ songs: [], covers: [] });
   });

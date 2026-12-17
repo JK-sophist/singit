@@ -1,0 +1,21 @@
+
+Running 11 tests using 1 worker
+
+(node:3501178) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/11] [api] › tests/api/account.spec.ts:15:3 › 회원 탈퇴(D-46) › 이름·개인정보는 지우고, 곡은 비공개, 커버와 처리 이력은 이름을 가려 남긴다
+[2/11] [api] › tests/api/account.spec.ts:101:3 › 회원 탈퇴(D-46) › 비밀번호가 틀리거나 동의하지 않으면 아무것도 바뀌지 않고, 운영자·시연 계정은 거부한다
+[3/11] [api] › tests/api/integration.spec.ts:9:1 › 전체 흐름: 등록 → 권리 확인 → 커버 → 챌린지 선정 → 신고·게시중단 → 소명 → 복구, 감사 로그가 순서대로 남는다
+[4/11] [api] › tests/api/integration.spec.ts:77:1 › 동시 예약 저장(여러 탭): 500 없이 보낸 목록 중 하나가 온전히 남는다
+[5/11] [api] › tests/api/phase2-fixes.spec.ts:52:3 › P2-01 게시물의 모든 제재 사유를 반영 › 곡: A·B 게시중단 → A만 소명 수용 → B가 남아 비공개(상세·목록·검색·음원) → B까지 해소 후에만 공개
+[6/11] [api] › tests/api/phase2-fixes.spec.ts:211:3 › P2-02 커버 조건 동의 서버 강제·기록 › agree 누락·false·문자열 "true"·1은 400이고 커버·알림·감사 로그가 생기지 않는다. true만 등록되고 동의 기록이 남는다
+(node:3501466) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[7/11] [mobile-390] › tests/e2e/home.spec.ts:28:3 › 홈 선곡기 › 미리듣기 재생·일시정지, 페이지 이동 후에도 재생 유지
+[8/11] [mobile-390] › tests/e2e/phase2-fixes.spec.ts:204:3 › P2-03 예약 저장 실패를 숨기지 않는다 › A→B→A 전환: 옛 A 저장이 늦게 도착해도 최신 A 예약이 서버와 화면에 남는다(재검수 RV-01)
+[9/11] [mobile-390] › tests/e2e/responsive.spec.ts:69:3 › 낮은 화면 390x664: 홈 조작부가 도크에 가려지지 않고 눌린다
+[10/11] [mobile-390] › tests/e2e/responsive.spec.ts:69:3 › 낮은 화면 375x553: 홈 조작부가 도크에 가려지지 않고 눌린다
+[11/11] [mobile-390] › tests/e2e/responsive.spec.ts:69:3 › 낮은 화면 1280x620: 홈 조작부가 도크에 가려지지 않고 눌린다
+  11 passed (19.8s)

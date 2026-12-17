@@ -29,15 +29,23 @@ export async function withdraw(viewer: SessionUser, password: string): Promise<v
   if (!before.passwordHash || !(await verifyPassword(password, before.passwordHash))) {
     throw badRequest("비밀번호가 맞지 않아요.", { password: "비밀번호가 맞지 않아요." });
   }
+  await withdrawUser({ ...viewer, passwordHash: before.passwordHash }, "회원 탈퇴");
+}
+
+/**
+ * 비밀번호 확인이 끝난 탈퇴 처리. 백업에서 복구한 뒤 이미 탈퇴했던 회원을 다시 처리할 때도 쓴다(scripts/reapply-withdrawals.ts).
+ * 처음 읽은 권한·비밀번호 해시가 그 사이 바뀌었으면 409.
+ */
+export async function withdrawUser(viewer: SessionUser & { passwordHash: string | null }, reason: string): Promise<void> {
   await db().$transaction(
     async (tx) => {
       // 상태부터 바꾼다: 아래 곡 재계산이 '창작자 탈퇴'를 보고, 겹친 두 번째 탈퇴·권한 변경은 여기서 걸린다
       const r = await tx.user.updateMany({
-        where: { id: viewer.id, status: "ACTIVE", role: "USER", passwordHash: before.passwordHash },
-        data: { status: "WITHDRAWN", withdrawnAt: new Date(), name: WITHDRAWN_NAME, bio: "", passwordHash: null },
+        where: { id: viewer.id, status: { not: "WITHDRAWN" }, role: viewer.role, passwordHash: viewer.passwordHash },
+        data: { role: "USER", status: "WITHDRAWN", withdrawnAt: new Date(), name: WITHDRAWN_NAME, bio: "", passwordHash: null },
       });
       if (r.count !== 1) throw new ApiError(409, "STALE", "그 사이 계정 상태가 바뀌었어요. 다시 로그인해 주세요.");
-      const masked: SessionUser = { ...viewer, name: WITHDRAWN_NAME };
+      const masked: SessionUser = { id: viewer.id, email: "", handle: "", name: WITHDRAWN_NAME, bio: "", role: "USER", isDemo: viewer.isDemo, sessionId: "" };
 
       const challenges = await tx.challenge.findMany({ where: { ownerId: viewer.id, status: { in: ["draft", "open", "closed"] } } });
       for (const c of challenges) {
@@ -66,8 +74,8 @@ export async function withdraw(viewer: SessionUser, password: string): Promise<v
       await tx.passwordReset.deleteMany({ where: { userId: viewer.id } });
       await tx.queueItem.deleteMany({ where: { userId: viewer.id } });
       await tx.notification.deleteMany({ where: { userId: viewer.id } });
-      await tx.rateLimitBucket.deleteMany({ where: { key: `login:acct:${before.email}` } });
-      await writeAudit({ actor: masked, action: "user.withdraw", targetType: "user", targetId: viewer.id, fromState: "ACTIVE", toState: "WITHDRAWN", reason: "회원 탈퇴", meta: { songs: songs.length, covers: covers.length, cancelledChallenges: challenges.length } }, tx);
+      await tx.rateLimitBucket.deleteMany({ where: { key: `login:acct:${viewer.email}` } });
+      await writeAudit({ actor: masked, action: "user.withdraw", targetType: "user", targetId: viewer.id, fromState: "ACTIVE", toState: "WITHDRAWN", reason, meta: { songs: songs.length, covers: covers.length, cancelledChallenges: challenges.length } }, tx);
       // 고유 열(이메일·아이디)은 마지막에 바꾼다: 강한 행 잠금을 곡 잠금보다 먼저 잡으면 커버 등록과 서로 기다릴 수 있다
       await tx.user.update({ where: { id: viewer.id }, data: { email: `${viewer.id}@withdrawn.invalid`, handle: `withdrawn_${randomBytes(5).toString("hex")}` } });
     },

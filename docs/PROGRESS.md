@@ -1,6 +1,6 @@
 # PROGRESS — 진행 현황
 
-현재: **Phase 3(보안·접근성·회귀·통합 테스트, 실증 배포 준비) 완료 → 사용자 확인 대기** (2026-12-17, 브랜치 `phase3`). 인터넷 공개·결제·외부 타임스탬프는 승인 전 금지. 결과 `docs/audit/PHASE3_REPORT.md`.
+현재: **Phase 4(공개 전 남은 항목 중 로컬에서 할 수 있는 것) 완료 → 사용자 확인 대기** (2026-12-17, 브랜치 `phase4`). 인터넷 공개·결제·외부 타임스탬프는 승인 전 금지. 결과와 남은 일 `docs/audit/PHASE4_REPORT.md`, 앞 단계 `docs/audit/PHASE3_REPORT.md`.
 검수 수정 결과: `docs/audit/CLAUDE_PHASE2_FIX_REPORT.md`.
 `bash scripts/test.sh` 종료코드 0, 183 passed(unit 61 · api 22 · mobile-390 69 · pc-1440 31). 재시작 영속성 수동 확인(`docs/TEST_REPORT.md`).
 

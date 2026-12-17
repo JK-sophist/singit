@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addCover, asDemo, client, newChallenge, newUser, publicSong, uploadSong, youtubeUrl, type Client } from "../support/api";
+import { AGREE, addCover, asDemo, client, newChallenge, newUser, publicSong, uploadSong, youtubeUrl, type Client } from "../support/api";
 import { dbQuery } from "../support/db";
 
 /** 여러 기능을 잇는 흐름과 동시 요청. 화면 없이 실제 서버·DB·저장소로 확인한다 */
@@ -47,7 +47,7 @@ test("동시 등록: 곡 번호가 겹치지 않고 모두 저장된다", async 
 test("동시 요청: 같은 이메일 가입·같은 영상 등록은 하나만 성공하고 나머지는 409(500 없음)", async () => {
   const id = `race${Date.now().toString(36)}`;
   const anons = await Promise.all(Array.from({ length: 5 }, () => client()));
-  expect(await statuses(anons.map((c, i) => raw(c, "/api/auth/register", { email: `${id}@example.test`, password: "Long-enough-9x", handle: `${id}${i}`, name: "경쟁" })))).toEqual([201, 409, 409, 409, 409]);
+  expect(await statuses(anons.map((c, i) => raw(c, "/api/auth/register", { email: `${id}@example.test`, password: "Long-enough-9x", handle: `${id}${i}`, name: "경쟁", ...AGREE })))).toEqual([201, 409, 409, 409, 409]);
 
   const song = await publicSong(await newUser("창작"));
   const singers = await Promise.all([newUser("가"), newUser("나"), newUser("다")]);

@@ -17,6 +17,7 @@ import {
   voiceCount,
   type HiddenReason,
 } from "@/lib/domain";
+import { LEGAL_VERSION } from "@/content/legal";
 import type { Challenge, Cover, Me, Notice, Report, Song, User } from "@/lib/types";
 import { songById, useStore, type Bundle } from "@/lib/store";
 import { useRemote } from "@/lib/useRemote";
@@ -42,6 +43,7 @@ export function LoginView() {
   const uid = useId();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [f, setF] = useState({ email: "", password: "", handle: "", name: "" });
+  const [agree, setAgree] = useState({ agreeTerms: false, agreePrivacy: false });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
@@ -72,12 +74,14 @@ export function LoginView() {
     else if (mode === "register" && f.password.length < 10) er.password = "비밀번호는 10자 이상이어야 해요.";
     if (mode === "register" && !/^[a-z0-9_]{3,20}$/.test(f.handle.trim().toLowerCase())) er.handle = "아이디는 영문 소문자·숫자·밑줄 3~20자예요.";
     if (mode === "register" && !f.name.trim()) er.name = "이름을 입력하세요.";
+    if (mode === "register" && !agree.agreeTerms) er.agreeTerms = "이용약관에 동의해야 가입할 수 있어요.";
+    if (mode === "register" && !agree.agreePrivacy) er.agreePrivacy = "개인정보 수집·이용에 동의해야 가입할 수 있어요.";
     setErrors(er);
     const first = Object.keys(er)[0];
     if (first) return document.getElementById(`${uid}-${first}`)?.focus();
     setBusy(true);
     try {
-      const body = mode === "login" ? { email: f.email, password: f.password } : { email: f.email, password: f.password, handle: f.handle, name: f.name };
+      const body = mode === "login" ? { email: f.email, password: f.password } : { email: f.email, password: f.password, handle: f.handle, name: f.name, ...agree, legalVersion: LEGAL_VERSION };
       const r = await apiFetch<{ user: Me }>(mode === "login" ? "/api/auth/login" : "/api/auth/register", { json: body });
       await setMe(r.user);
       router.push(next);
@@ -124,6 +128,36 @@ export function LoginView() {
         {field("password", "비밀번호", { type: "password", autoComplete: mode === "login" ? "current-password" : "new-password", maxLength: 128 }, mode === "register" ? "10자 이상. 아이디나 이메일이 들어간 비밀번호는 쓸 수 없어요." : undefined)}
         {mode === "register" && field("handle", "아이디", { autoComplete: "username", maxLength: 20, autoCapitalize: "none" }, "프로필 주소에 쓰여요. 영문 소문자·숫자·밑줄 3~20자.")}
         {mode === "register" && field("name", "이름", { autoComplete: "nickname", maxLength: 20 }, "곡과 커버에 표시되는 이름이에요.")}
+        {mode === "register" && (
+          <fieldset className="mb-3">
+            <legend className="field-label">가입 동의</legend>
+            {([["agreeTerms", "이용약관", "terms"], ["agreePrivacy", "개인정보 수집·이용", "privacy"]] as const).map(([k, label, doc]) => (
+              <div key={k}>
+                <div className="flex min-h-[44px] items-center justify-between gap-3 text-[15px]">
+                  <label htmlFor={`${uid}-${k}`} className="flex min-h-[44px] flex-1 items-center gap-3 font-semibold">
+                    <input
+                      id={`${uid}-${k}`}
+                      type="checkbox"
+                      className="h-6 w-6 shrink-0 accent-[var(--c-red)]"
+                      checked={agree[k]}
+                      onChange={(e) => setAgree({ ...agree, [k]: e.target.checked })}
+                      aria-invalid={!!errors[k]}
+                      aria-describedby={`${uid}-${k}-err`}
+                      data-testid={`auth-${k}`}
+                    />
+                    {label} 동의 (필수)
+                  </label>
+                  <a href={`/legal/${doc}`} target="_blank" rel="noopener" className="inline-flex min-h-[44px] items-center font-semibold text-blue underline underline-offset-4" aria-label={`${label} 내용 보기(새 창)`}>
+                    내용 보기
+                  </a>
+                </div>
+                <p id={`${uid}-${k}-err`} className="field-error" role="alert">
+                  {errors[k]}
+                </p>
+              </div>
+            ))}
+          </fieldset>
+        )}
         {errors.form && (
           <p className="field-error mb-3" role="alert" data-testid="auth-error">
             {errors.form}
@@ -405,6 +439,14 @@ export function MyView() {
         <Link href="/my/withdraw" className="mt-2 inline-flex min-h-[44px] items-center text-[15px] font-semibold text-blue underline underline-offset-4" data-testid="to-withdraw">
           회원 탈퇴
         </Link>
+        <p className="flex gap-4 text-[15px]">
+          <Link href="/legal/terms" className="inline-flex min-h-[44px] items-center font-semibold text-blue underline underline-offset-4">
+            이용약관
+          </Link>
+          <Link href="/legal/privacy" className="inline-flex min-h-[44px] items-center font-semibold text-blue underline underline-offset-4">
+            개인정보 안내
+          </Link>
+        </p>
       </div>
     </PageScreen>
   );
