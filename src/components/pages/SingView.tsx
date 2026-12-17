@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { use, useId, useLayoutEffect, useRef, useState } from "react";
+import { copyText } from "@/lib/copy";
 import { checkChallengeEntry, formatKstDateTime, hiddenReason, HIDDEN_REASON_LABEL, isAcceptingEntries, SNS_ALLOWED_LABEL, validateSnsUrl, voiceCount } from "@/lib/domain";
 import { ApiClientError, apiFetch } from "@/lib/api";
 import { useNow } from "@/lib/useNow";
@@ -186,12 +187,7 @@ export function SingView({ params }: { params: Promise<{ id: string }> }) {
                       type="button"
                       className="btn-key min-h-[44px] px-3 text-[14px]"
                       onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(credit);
-                          setCopied(true);
-                        } catch {
-                          setCopied(false);
-                        }
+                        setCopied(await copyText(credit));
                       }}
                     >
                       {copied ? "복사됨" : "복사"}

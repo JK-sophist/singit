@@ -1,5 +1,8 @@
 # TEST_REPORT — 검증 결과
 
+## 여러 사람 테스트 서버 준비 (2026-12-17, D-52)
+`bash scripts/test.sh` 종료코드 0, **266 passed**(빌드 `3cj8KMw03dJ6Xba9qE5rA`, DB `singit_lan_test`). 실제 네트워크 주소로 `flows.spec.ts` 실행: 11 passed, 1 failed. 실패는 파일을 고른 즉시 해시가 보이기를 기대하는 검사로, http 주소에서는 서버가 등록 뒤 보여 주는 것이 의도한 동작이다. 다른 실제 기기에서는 확인하지 않았고 Firefox·WebKit은 다시 돌리지 않았다.
+
 ## Phase 4 (2026-12-17)
 빌드 `z8eAIaw8sUrfiAJnevFqO`. `bash scripts/test.sh` 종료코드 0.
 

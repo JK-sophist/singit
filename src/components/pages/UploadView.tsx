@@ -10,9 +10,11 @@ import { GENRES, type Genre, type Song, type VoiceType } from "@/lib/types";
 import { LoadingScreen, LoginRequired, PageScreen, Paper, PaperTitle } from "../ui";
 
 /** duplicate: 같은 파일이 이미 등록돼 있음(서버 확인). duplicateOf: 공개 곡이면 그 제목 */
-type Checked = { name: string; sha256: string; size: number; kind: string; duplicate?: boolean; duplicateOf?: string | null };
+type Checked = { name: string; sha256: string | null; size: number; kind: string; duplicate?: boolean; duplicateOf?: string | null };
 
-async function sha256Hex(buf: ArrayBuffer) {
+/** 같은 네트워크의 다른 기기가 http 주소로 들어오면 브라우저가 crypto.subtle을 주지 않는다 → null. 해시와 중복은 등록할 때 서버가 확인한다 */
+async function sha256Hex(buf: ArrayBuffer): Promise<string | null> {
+  if (!globalThis.crypto?.subtle) return null;
   const d = await crypto.subtle.digest("SHA-256", buf);
   return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -28,7 +30,7 @@ function useAudioPick(checkDuplicate: boolean) {
     if (!check.ok) return setState({ busy: false, error: check.error, file: null, raw: null });
     const hash = await sha256Hex(buf);
     let dup: { duplicate: boolean; title: string | null } = { duplicate: false, title: null };
-    if (checkDuplicate) {
+    if (checkDuplicate && hash) {
       dup = await apiFetch<{ duplicate: boolean; title: string | null }>(`/api/songs/hash-check?sha256=${hash}`).catch(() => dup);
     }
     setState({
@@ -342,7 +344,7 @@ function FileResult({ busy, error, file, testId }: { busy: boolean; error: strin
       <p className="font-bold">
         {file.name} ({file.kind.toUpperCase()}, {(file.size / 1024 / 1024).toFixed(1)}MB) 검사 통과
       </p>
-      <p className="break-all font-mono">SHA-256 {file.sha256}</p>
+      {file.sha256 ? <p className="break-all font-mono">SHA-256 {file.sha256}</p> : <p>SHA-256과 중복 여부는 등록할 때 서버가 확인해요.</p>}
       {file.duplicate && (
         <p className="mt-1 font-semibold text-danger-ink" data-testid="dup-warning">
           같은 파일이 이미 등록돼 있어요{file.duplicateOf ? <>(&lsquo;{file.duplicateOf}&rsquo;)</> : ""}. 등록은 가능하지만 운영자 검토로 넘어가요. 권리 판정은 아니에요.

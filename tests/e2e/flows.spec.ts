@@ -234,3 +234,28 @@ test("내 곡 관리: 커버 모집 마감, MR 등록, 가사 수정이 서버�
   await page.goto(`/songs/${song.id}/sing`);
   await expect(page.getByText("창작자가 커버 모집을 마감했어요.")).toBeVisible();
 });
+
+test("http 주소로 들어온 다른 기기(crypto.subtle·clipboard 없음)에서도 원곡·MR 등록과 크레딧 복사가 된다", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(Crypto.prototype, "subtle", { value: undefined });
+    Object.defineProperty(Navigator.prototype, "clipboard", { value: undefined });
+  });
+  await loginAs(page, await newUser("다른기기"));
+  await page.goto("/upload");
+  await page.getByTestId("audio-file").setInputFiles({ name: "song.mp3", mimeType: "audio/mpeg", buffer: uniqueMp3(1002) });
+  await expect(page.getByTestId("audio-result")).toContainText("등록할 때 서버가 확인해요");
+  await page.getByLabel("MR 파일 (선택)").setInputFiles({ name: "mr.mp3", mimeType: "audio/mpeg", buffer: uniqueMp3(1003) });
+  await page.getByTestId("title").fill("다른 기기 곡");
+  await page.getByTestId("genre").selectOption("발라드");
+  await page.getByTestId("lyrics").fill("첫 줄");
+  await page.getByLabel("직접 만든 자작곡").check();
+  await page.getByTestId("rights-agree").check();
+  await page.getByTestId("submit-song").click();
+  await expect(page.getByRole("heading", { name: "등록을 받았어요" })).toBeVisible();
+  await expect(page.getByTestId("upload-sha")).toHaveText(/^[0-9a-f]{64}$/);
+
+  const song = await publicSong(await newUser("복사"), { title: "복사 검사곡" });
+  await page.goto(`/songs/${song.id}/sing`);
+  await page.getByRole("button", { name: "복사", exact: true }).click();
+  await expect(page.getByRole("button", { name: "복사됨" })).toBeVisible();
+});

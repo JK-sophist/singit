@@ -100,3 +100,12 @@ npm run build && npx playwright test   # 3100 포트, 이 DB를 시작 시 비�
 ## 다른 브라우저 검사·실증 구성 (Phase 3)
 - Firefox·WebKit: `bash scripts/test.sh` 뒤 `bash scripts/test-browsers.sh`. 관리자 권한은 필요 없다(부족한 라이브러리는 `.run/browser-libs`에만 푼다. Ubuntu 24.04에서 확인).
 - 실증 컨테이너·백업: `docs/DEPLOYMENT.md`.
+
+## 여러 사람이 함께 테스트하기 (같은 네트워크)
+```bash
+SINGIT_INSTANCE=mine SINGIT_DIST_DIR=.next-dev HOST=0.0.0.0 bash scripts/start.sh 3002   # 켜기
+SINGIT_INSTANCE=mine bash scripts/stop.sh                                                 # 끄기
+bash scripts/admin.sh promote --email 가입한주소                                           # 운영자로 올리기
+bash scripts/backup.sh create dev                                                         # 백업
+```
+접속 주소는 `http://<이 컴퓨터의 IP>:3002`. 개발 DB를 쓰므로 올린 곡은 서버를 다시 켜도 남는다.
