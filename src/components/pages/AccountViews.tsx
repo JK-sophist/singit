@@ -812,7 +812,7 @@ export function MySongView({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
-/** 커버 모집 여부와 MR 등록(소유자) */
+/** 커버 모집 여부와 MR 등록·교체(소유자, 권리 확인 전까지. D-53) */
 function SongSettings({ song }: { song: Song }) {
   const merge = useStore((s) => s.merge);
   const uid = useId();
@@ -855,28 +855,39 @@ function SongSettings({ song }: { song: Song }) {
         />
         SNS 커버를 받을게요
       </label>
-      <label htmlFor={`${uid}-mr`} className="field-label mt-3">
-        {song.mrUrl ? "MR 교체" : "MR 등록"} (선택)
-      </label>
-      <input
-        id={`${uid}-mr`}
-        ref={fileRef}
-        type="file"
-        accept=".mp3,.wav,.m4a,.flac,.ogg"
-        className="input py-2.5"
-        disabled={busy}
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (!file) return;
-          const fd = new FormData();
-          fd.set("mr", file);
-          void run(() => apiFetch<Song>(`/api/songs/${song.id}/mr`, { form: fd }), "MR을 등록했어요.").finally(() => {
-            if (fileRef.current) fileRef.current.value = "";
-          });
-        }}
-        data-testid="mr-file"
-      />
-      <p className="field-hint">MP3, WAV, M4A, FLAC, OGG. 30MB 이하. 서버가 실제 음원인지 검사해요.</p>
+      {/* 한 번이라도 권리 확인된 곡은 MR이 영구 고정(D-53). 권리 상태가 아니라 서버의 mrLocked로 판단한다 */}
+      {(song.mrLocked ?? song.rightsStatus === "confirmed") && (song.mrUrl || song.rightsStatus === "confirmed") ? (
+        <p className="field-hint mt-3" data-testid="mr-locked">
+          권리 확인을 받아 MR이 고정됐어요. 다른 MR이 필요하면 새 곡으로 등록해 주세요.
+        </p>
+      ) : (
+        <>
+          <label htmlFor={`${uid}-mr`} className="field-label mt-3">
+            {song.mrUrl ? "MR 교체" : "MR 등록 (필수)"}
+          </label>
+          <input
+            id={`${uid}-mr`}
+            ref={fileRef}
+            type="file"
+            accept=".mp3,.wav,.m4a,.flac,.ogg"
+            className="input py-2.5"
+            disabled={busy}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              const fd = new FormData();
+              fd.set("mr", file);
+              void run(() => apiFetch<Song>(`/api/songs/${song.id}/mr`, { form: fd }), song.mrUrl ? "MR을 바꿨어요." : "MR을 등록했어요.").finally(() => {
+                if (fileRef.current) fileRef.current.value = "";
+              });
+            }}
+            data-testid="mr-file"
+          />
+          <p className="field-hint">
+            MP3, WAV, M4A, FLAC, OGG. 30MB 이하. 서버가 실제 음원인지 검사해요. {song.mrUrl ? "권리 확인을 받으면 MR은 바꿀 수 없어요." : "MR이 있어야 권리 확인을 받을 수 있어요."}
+          </p>
+        </>
+      )}
       {msg && (
         <p role={msg.kind === "err" ? "alert" : "status"} className={msg.kind === "err" ? "field-error" : "field-hint font-semibold text-ok"} data-testid="song-settings-msg">
           {msg.text}

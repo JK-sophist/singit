@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { AGREE, addCover, asDemo, client, newChallenge, newUser, publicSong, uploadSong, youtubeUrl, type Client } from "../support/api";
+import { addCover, AGREE, asDemo, client, mrIdOf, newChallenge, newUser, publicSong, uploadSong, youtubeUrl, type Client } from "../support/api";
 import { dbQuery } from "../support/db";
 
 /** 여러 기능을 잇는 흐름과 동시 요청. 화면 없이 실제 서버·DB·저장소로 확인한다 */
@@ -14,7 +14,7 @@ test("전체 흐름: 등록 → 권리 확인 → 커버 → 챌린지 선정 �
 
   const song = await uploadSong(creator, { mr: true });
   expect((await anon.ctx.get(`/api/songs/${song.id}`)).status()).toBe(404);
-  await admin.post(`/api/admin/songs/${song.id}/rights`, { to: "confirmed", reason: "" });
+  await admin.post(`/api/admin/songs/${song.id}/rights`, { to: "confirmed", reason: "", mrId: mrIdOf(song) });
   const seen = await anon.get<{ songs: { audioUrl: string }[] }>(`/api/songs/${song.id}`);
   const audioUrl = seen.songs[0].audioUrl;
   expect((await anon.ctx.get(audioUrl)).status()).toBe(200);

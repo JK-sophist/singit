@@ -311,7 +311,8 @@ function QueueTab() {
       reloadAll,
     );
 
-  const review = (songId: string, to: "confirmed" | "rejected") => {
+  /** 확인에는 화면에 보여 준(운영자가 들어 본) MR의 파일 ID를 함께 보낸다. 그 사이 바뀌었으면 서버가 거부한다(D-53) */
+  const review = (songId: string, to: "confirmed" | "rejected", mrUrl: string | null) => {
     const reason = (reasons[songId] ?? "").trim();
     if (to === "rejected" && reason.length < 2) {
       setReasonErr((e) => ({ ...e, [songId]: "보완 요청 사유를 적어 주세요. 창작자에게 그대로 보여요." }));
@@ -319,7 +320,7 @@ function QueueTab() {
       return;
     }
     setReasonErr((e) => ({ ...e, [songId]: "" }));
-    void run(() => apiFetch(`/api/admin/songs/${songId}/rights`, { json: { to, reason } }), to === "confirmed" ? "확인하고 공개했어요." : "보완을 요청했어요.", reloadAll);
+    void run(() => apiFetch(`/api/admin/songs/${songId}/rights`, { json: { to, reason, ...(to === "confirmed" && mrUrl ? { mrId: mrUrl.split("/").pop() } : {}) } }), to === "confirmed" ? "확인하고 공개했어요." : "보완을 요청했어요.", reloadAll);
   };
 
   return (
@@ -396,11 +397,22 @@ function QueueTab() {
                   <p className="text-[14px] text-muted-blue">
                     {s.rights.aiTool ? `${s.rights.aiTool}, ${s.rights.aiPlan}` : "자작/이용허락"} | {s.rights.licenseNote}
                   </p>
-                  {s.audioUrl && (
-                    <a href={s.audioUrl} className="text-[14px] font-semibold text-yellow underline underline-offset-4" target="_blank" rel="noopener noreferrer">
-                      음원 파일 확인
-                    </a>
-                  )}
+                  <p className="flex flex-wrap gap-x-4 gap-y-1">
+                    {s.audioUrl && (
+                      <a href={s.audioUrl} className="text-[14px] font-semibold text-yellow underline underline-offset-4" target="_blank" rel="noopener noreferrer">
+                        원곡 파일 확인
+                      </a>
+                    )}
+                    {s.mrUrl ? (
+                      <a href={s.mrUrl} className="text-[14px] font-semibold text-yellow underline underline-offset-4" target="_blank" rel="noopener noreferrer" data-testid={`review-mr-${s.id}`}>
+                        MR 파일 확인
+                      </a>
+                    ) : (
+                      <span className="text-[14px] font-semibold text-yellow" data-testid={`review-no-mr-${s.id}`}>
+                        MR 없음: 확인할 수 없어요. 보완 요청으로 MR 등록을 요청해 주세요.
+                      </span>
+                    )}
+                  </p>
                   <label htmlFor={`reason-${s.id}`} className="mt-2 block text-[14px] font-bold">
                     처리 사유 (보완 요청 시 필수)
                   </label>
@@ -418,10 +430,10 @@ function QueueTab() {
                     {reasonErr[s.id]}
                   </p>
                   <div className="mt-2 flex flex-wrap gap-2">
-                    <button type="button" className="chip" disabled={busy} onClick={() => review(s.id, "confirmed")} data-testid={`confirm-${s.id}`}>
+                    <button type="button" className="chip" disabled={busy || !s.mrUrl} onClick={() => review(s.id, "confirmed", s.mrUrl)} data-testid={`confirm-${s.id}`}>
                       확인, 공개
                     </button>
-                    <button type="button" className="chip" disabled={busy} onClick={() => review(s.id, "rejected")} data-testid={`reject-${s.id}`}>
+                    <button type="button" className="chip" disabled={busy} onClick={() => review(s.id, "rejected", null)} data-testid={`reject-${s.id}`}>
                       공개 보류, 보완 요청
                     </button>
                   </div>

@@ -58,6 +58,9 @@ test("곡 등록: 파일 검증, 동일 해시 경고, 권리 확인 전 비공�
   await page.getByTestId("submit-song").click();
   await expect(page.getByText("곡 제목을 입력하세요.")).toBeVisible();
   await expect(page.getByText("사용한 AI 도구 이름을 입력하세요.")).toBeVisible();
+  await expect(page.getByText("MR 파일을 고르세요. 가창자가 MR에 맞춰 불러요.")).toBeVisible(); // MR 필수(D-53)
+  await page.getByTestId("upload-mr-file").setInputFiles({ name: "mr.mp3", mimeType: "audio/mpeg", buffer: uniqueMp3(1004) });
+  await expect(page.getByTestId("upload-mr-result")).toContainText("검사 통과");
 
   await page.getByTestId("title").fill("테스트 자장가");
   await page.getByTestId("genre").selectOption("발라드");
@@ -211,7 +214,7 @@ test("탐색: 번호·검색어·필터", async ({ page }) => {
   await expect(page.getByTestId("explore-row-1005")).toHaveCount(0);
 });
 
-test("내 곡 관리: 커버 모집 마감, MR 등록, 가사 수정이 서버에 저장된다", async ({ page }) => {
+test("내 곡 관리: 커버 모집 마감, 가사 수정이 서버에 저장되고 권리 확인된 곡은 MR이 고정된다", async ({ page }) => {
   const owner = await newUser("창작");
   const song = await publicSong(owner, { title: "관리 검사곡" });
   await loginAs(page, owner);
@@ -219,8 +222,9 @@ test("내 곡 관리: 커버 모집 마감, MR 등록, 가사 수정이 서버�
   await expect(page.getByTestId("my-song-state")).toHaveText("공개 중");
   await page.getByTestId("cover-policy").uncheck();
   await expect(page.getByTestId("song-settings-msg")).toHaveText("커버 모집을 마감했어요.");
-  await page.getByTestId("mr-file").setInputFiles({ name: "mr.mp3", mimeType: "audio/mpeg", buffer: uniqueMp3(1002) });
-  await expect(page.getByTestId("song-settings-msg")).toHaveText("MR을 등록했어요.");
+  // 권리 확인이 끝난 곡은 MR 교체 입력이 없다(D-53)
+  await expect(page.getByTestId("mr-locked")).toBeVisible();
+  await expect(page.getByTestId("mr-file")).toHaveCount(0);
   await page.getByTestId("lyrics-open").click();
   await page.getByTestId("lyrics-text").fill("고친 첫 줄\n고친 둘째 줄");
   await page.getByTestId("lyrics-save").click();
@@ -235,6 +239,16 @@ test("내 곡 관리: 커버 모집 마감, MR 등록, 가사 수정이 서버�
   await expect(page.getByText("창작자가 커버 모집을 마감했어요.")).toBeVisible();
 });
 
+test("내 곡 관리: 권리 확인 전에는 MR을 바꿀 수 있다", async ({ page }) => {
+  const owner = await newUser("창작");
+  const song = await uploadSong(owner, { title: "확인 전 MR 교체곡" });
+  await loginAs(page, owner);
+  await page.goto(`/my/songs/${song.id}`);
+  await expect(page.getByText("MR 교체", { exact: true })).toBeVisible();
+  await page.getByTestId("mr-file").setInputFiles({ name: "mr2.mp3", mimeType: "audio/mpeg", buffer: uniqueMp3(1005) });
+  await expect(page.getByTestId("song-settings-msg")).toHaveText("MR을 바꿨어요.");
+});
+
 test("http 주소로 들어온 다른 기기(crypto.subtle·clipboard 없음)에서도 원곡·MR 등록과 크레딧 복사가 된다", async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(Crypto.prototype, "subtle", { value: undefined });
@@ -244,7 +258,7 @@ test("http 주소로 들어온 다른 기기(crypto.subtle·clipboard 없음)에
   await page.goto("/upload");
   await page.getByTestId("audio-file").setInputFiles({ name: "song.mp3", mimeType: "audio/mpeg", buffer: uniqueMp3(1002) });
   await expect(page.getByTestId("audio-result")).toContainText("등록할 때 서버가 확인해요");
-  await page.getByLabel("MR 파일 (선택)").setInputFiles({ name: "mr.mp3", mimeType: "audio/mpeg", buffer: uniqueMp3(1003) });
+  await page.getByLabel("MR 파일 (필수)").setInputFiles({ name: "mr.mp3", mimeType: "audio/mpeg", buffer: uniqueMp3(1003) });
   await page.getByTestId("title").fill("다른 기기 곡");
   await page.getByTestId("genre").selectOption("발라드");
   await page.getByTestId("lyrics").fill("첫 줄");

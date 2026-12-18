@@ -4,19 +4,20 @@
  */
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { asDemo, futureDate, newUser, youtubeUrl } from "../support/api";
+import { asDemo, futureDate, mrIdOf, newUser, youtubeUrl } from "../support/api";
 
 test("곡 등록 multipart 필드·챌린지 deadlineDate·커버 agree·예약 최대 100이 문서와 같다", async () => {
   const u = await newUser("예시");
   const h = { "x-csrf-token": u.api.csrf };
   // 문서 예시의 최소 필드(파일은 같은 톤에 임의 바이트를 붙여 해시만 다르게)
   const audio = Buffer.concat([readFileSync("demo/media/tone-1001.mp3"), Buffer.from(String(Date.now()))]);
+  const mr = Buffer.concat([readFileSync("demo/media/tone-1002.mp3"), Buffer.from(String(Date.now()))]);
   const up = await u.api.ctx.post("/api/songs", {
     headers: h,
-    multipart: { audio: { name: "tone-1001.mp3", mimeType: "audio/mpeg", buffer: audio }, title: "예시곡", genre: "발라드", lyrics: "예시 가사", origin: "original", coverOpen: "true", rightsAgree: "true" },
+    multipart: { audio: { name: "tone-1001.mp3", mimeType: "audio/mpeg", buffer: audio }, mr: { name: "tone-1002.mp3", mimeType: "audio/mpeg", buffer: mr }, title: "예시곡", genre: "발라드", lyrics: "예시 가사", origin: "original", coverOpen: "true", rightsAgree: "true" },
   });
   expect(up.status()).toBe(201);
-  const song = (await up.json()).data as { id: string };
+  const song = (await up.json()).data as { id: string; mrUrl: string };
   // 예전 문서의 `meta` JSON 한 필드로는 등록되지 않는다
   const meta = await u.api.ctx.post("/api/songs", {
     headers: h,
@@ -24,7 +25,7 @@ test("곡 등록 multipart 필드·챌린지 deadlineDate·커버 agree·예약 
   });
   expect(meta.status()).toBe(400);
 
-  await (await asDemo("demoadmin")).post(`/api/admin/songs/${song.id}/rights`, { to: "confirmed", reason: "" });
+  await (await asDemo("demoadmin")).post(`/api/admin/songs/${song.id}/rights`, { to: "confirmed", reason: "", mrId: mrIdOf(song) });
   // 마감은 다른 검사와 같이 120일 뒤(홈 기본 선택곡 = 마감이 가장 가까운 챌린지 곡. 시연 챌린지보다 가까우면 홈 검사를 흔든다)
   const ch = await u.api.ctx.post("/api/challenges", { headers: h, data: { songId: song.id, title: "예시 챌린지", deadlineDate: futureDate(120), publish: true } });
   expect(ch.status()).toBe(201);

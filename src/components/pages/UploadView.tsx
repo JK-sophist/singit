@@ -128,7 +128,7 @@ export function UploadView() {
     if (form.origin === "ai" && !form.aiPlan.trim()) er.aiPlan = "생성 당시 플랜을 입력하세요. 상업적 이용 가능 여부 확인에 필요해요.";
     if (form.origin === "licensed" && !form.licenseNote.trim()) er.licenseNote = "이용허락 내용을 적어 주세요.";
     if (!form.rightsAgree) er.rightsAgree = "권리 확인에 동의해야 등록할 수 있어요.";
-    if (mr.error) er.mr = mr.error;
+    if (!mr.file) er.mr = mr.error || "MR 파일을 고르세요. 가창자가 MR에 맞춰 불러요.";
     setErrors(er);
     const first = Object.keys(er)[0];
     if (first) {
@@ -149,7 +149,7 @@ export function UploadView() {
     fd.set("coverOpen", String(form.coverOpen));
     fd.set("rightsAgree", String(form.rightsAgree));
     fd.set("audio", audio.raw!);
-    if (mr.raw) fd.set("mr", mr.raw);
+    fd.set("mr", mr.raw!);
     setBusy(true);
     try {
       const song = await apiFetch<Song>("/api/songs", { form: fd });
@@ -196,10 +196,12 @@ export function UploadView() {
             {err("audio")}
 
             <label htmlFor={`${uid}-mr`} className="field-label mt-4">
-              MR 파일 (선택)
+              MR 파일 (필수)
             </label>
-            <input id={`${uid}-mr`} type="file" accept={AUDIO_ACCEPT} className="input py-2.5" onChange={(e) => mr.pick(e.target.files?.[0])} {...inv("mr")} />
-            <FileResult busy={mr.busy} error={mr.error} file={mr.file} />
+            <input id={`${uid}-mr`} type="file" accept={AUDIO_ACCEPT} className="input py-2.5" onChange={(e) => mr.pick(e.target.files?.[0])} {...inv("mr")} data-testid="upload-mr-file" />
+            <p className="field-hint">반주만 있는 음원이에요. 권리 확인이 끝나면 MR은 바꿀 수 없어요.</p>
+            <FileResult busy={mr.busy} error={mr.error} file={mr.file} testId="upload-mr-result" />
+            {err("mr")}
           </Paper>
 
           <Paper aria-labelledby={`${uid}-info`}>

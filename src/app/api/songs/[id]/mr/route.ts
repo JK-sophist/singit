@@ -5,7 +5,7 @@ import { enforceRateLimit, RATE } from "@/server/rate-limit";
 import { assertId } from "@/server/services/me";
 import { setMr } from "@/server/services/songs";
 
-/** 소유자: MR 등록·교체(multipart, 필드 mr) */
+/** 소유자: MR 등록·교체(multipart, 필드 mr). 권리 확인 전에만(D-53) */
 export const POST = api<{ id: string }, "user">({ auth: "user" }, async ({ req, params, user }) => {
   assertId(params.id);
   await enforceRateLimit([RATE.upload(user.id)]);

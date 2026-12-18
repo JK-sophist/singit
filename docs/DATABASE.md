@@ -24,7 +24,7 @@
 | `User` | 회원 | `email`·`handle` 고유, `passwordHash`(scrypt, 시연 계정 외 필수), `role` USER/ADMIN, `status` ACTIVE/SUSPENDED, `isDemo` |
 | `Session` | 로그인 세션 | `tokenHash`(토큰의 SHA-256, 원문 저장 안 함) 고유, `expiresAt`. 회원 삭제 시 함께 삭제 |
 | `MediaFile` | 업로드 파일 | `kind` original/mr, `storageKey` 고유(서버 생성), `mime`·`format`·`sizeBytes`·`durationMs`(ffprobe), `sha256`(색인), `originalName`(표시용 정제값) |
-| `Song` | 원곡 | `number` 자동 증가 고유(곡 번호), `rightsStatus` pending/confirmed/rejected, `moderationStatus` active/taken-down, `coverPolicy` open/closed, 권리 진술(`origin`·`aiTool`·`aiPlan`·`licenseNote`·`coverTerms`), `sha256`·`registeredAt`·`clock`(server/demo-fixture), `duplicateOfId`(같은 해시의 먼저 등록된 곡), `audioId`/`mrId` |
+| `Song` | 원곡 | `number` 자동 증가 고유(곡 번호), `rightsStatus` pending/confirmed/rejected, `moderationStatus` active/taken-down, `coverPolicy` open/closed, 권리 진술(`origin`·`aiTool`·`aiPlan`·`licenseNote`·`coverTerms`), `sha256`·`registeredAt`·`clock`(server/demo-fixture), `duplicateOfId`(같은 해시의 먼저 등록된 곡), `audioId`/`mrId`, `mrLockedAt`(처음 권리 확인 시각, 있으면 MR 영구 고정). CHECK `Song_confirmed_has_mr_check`: confirmed면 `mrId` 필수 (D-53) |
 | `Cover` | SNS 커버 링크 | `url`(표준 주소), `videoKey`, `platform`, `status` valid/reported/removed, `challengeId`(참여한 챌린지), `selected`. `(songId, videoKey)` 고유 |
 | `Challenge` | 커버 챌린지 | `status` draft/open/closed/selected/cancelled, `deadline`(UTC, 고른 날짜의 한국시간 23:59), `rewardOffer`(창작자 제안 문장), `rewardConfirmedByParties`(당사자 자율 확인 표시). **금액·결제·정산 필드 없음** |
 | `Report` | 신고 | 대상 `song`/`cover`, `reason`, `status` received/reviewing/taken-down/dismissed/appealed/restored, `origin` user/system(동일 해시 자동 경고), `appealText`·`appealedAt` |
@@ -54,3 +54,8 @@
 - `UserStatus`에 `WITHDRAWN`, `User.withdrawnAt` 추가. 탈퇴한 행은 이름 ‘탈퇴한 회원’, 이메일 `<id>@withdrawn.invalid`, 아이디 `withdrawn_…`, 비밀번호 null.
 - `Consent`(`20261217020000_signup_consent`): 가입 동의. 문서(terms·privacy), 버전, 문구 SHA-256, 시각. 기존 회원의 행은 만들지 않는다.
 - `PasswordReset`: 토큰의 SHA-256, 만료 시각. 기존 데이터는 바꾸지 않는다.
+
+## 2026-12-18 MR 영구 고정 (`20261218010000_mr_lock`, D-53)
+- `Song.mrLockedAt` 추가: 처음 권리 확인된 시각. 있으면 이후 권리 상태와 상관없이 MR을 바꿀 수 없다. 기존 곡은 감사 로그의 첫 `rights.confirm` 시각(지금 confirmed인데 기록이 없으면 마이그레이션 시각)으로 채운다.
+- CHECK `Song_confirmed_has_mr_check`: `rightsStatus = confirmed`면 `mrId` 필수. 확인 대기·보완 요청 곡은 MR 없이 둘 수 있다.
+- 한 트랜잭션이며, MR 없이 확인된 곡이 있으면 아무것도 바꾸지 않고 멈춘다. 옛 시드가 든 DB는 먼저 `npx tsx scripts/demo-mr-backfill.ts --apply`(대상 DB·저장소는 `DATABASE_URL`·`STORAGE_LOCAL_DIR`로 함께 지정)로 시연 곡을 보완하고, 실패 기록은 `npx prisma migrate resolve --rolled-back 20261218010000_mr_lock`로 푼 뒤 다시 적용한다.

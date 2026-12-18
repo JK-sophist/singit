@@ -31,14 +31,23 @@ export function dbQuery<T = Record<string, unknown>>(sql: string, params: unknow
 
 /**
  * 권리 확인된 공개 곡 n개를 한 번에 넣는다(목록·페이지 경계 검사용 — 업로드 API로 수백 개를 올리면 요청 제한·시간이 맞지 않음).
- * 음원 없음(미리듣기 없는 곡), 제목은 `${prefix} 0001` 형식, 곡 번호는 DB 순번.
+ * 원곡 음원 없음(미리듣기 없는 곡), 제목은 `${prefix} 0001` 형식, 곡 번호는 DB 순번.
+ * 확인된 곡은 MR이 필수(DB 제약, D-53)라 MR 행을 함께 넣는다. 파일은 없다(목록 검사 전용, 재생하지 않음).
  */
 export function insertPublicSongs(creatorId: string, prefix: string, n: number): Promise<{ id: string; number: number; title: string }[]> {
   return withDb(async (c) => {
     const r = await c.query(
-      `INSERT INTO "Song" ("id", "title", "creatorId", "genre", "voice", "lyricLine", "lyrics", "rightsStatus", "origin", "licenseNote", "coverTerms", "sha256", "updatedAt")
-       SELECT 'bulk_' || md5($2 || g::text), $2 || ' ' || lpad(g::text, 4, '0'), $1, '발라드', '목소리 무관', '', '검사용 가사', 'confirmed', 'original', '검사용', 'SNS 커버 게시 허용', md5($2 || g::text) || md5(g::text), now()
-       FROM generate_series(1, $3::int) AS g
+      `WITH g AS (
+         SELECT g, 'bulk_' || md5($2 || g::text) AS sid, 'bulkmr_' || md5($2 || g::text) AS mid FROM generate_series(1, $3::int) AS g
+       ), m AS (
+         INSERT INTO "MediaFile" ("id", "ownerId", "kind", "storageKey", "mime", "format", "sizeBytes", "durationMs", "sha256", "originalName")
+         SELECT mid, $1, 'mr', 'mr/00/' || gen_random_uuid() || '.mp3', 'audio/mpeg', 'mp3', 1, 1000, md5(mid) || md5(mid), 'bulk-mr.mp3' FROM g
+         RETURNING "id"
+       )
+       INSERT INTO "Song" ("id", "title", "creatorId", "genre", "voice", "lyricLine", "lyrics", "rightsStatus", "origin", "licenseNote", "coverTerms", "sha256", "updatedAt", "mrId", "mrLockedAt")
+       SELECT sid, $2 || ' ' || lpad(g::text, 4, '0'), $1, '발라드', '목소리 무관', '', '검사용 가사', 'confirmed', 'original', '검사용', 'SNS 커버 게시 허용', md5($2 || g::text) || md5(g::text), now(),
+              mid, (now() AT TIME ZONE 'UTC')
+       FROM g
        RETURNING "id", "number", "title"`,
       [creatorId, prefix, n],
     );

@@ -37,12 +37,12 @@
 |---|---|---|---|
 | GET | `/api/catalog` | 공개 | 홈 화면 캐시 묶음: 곡 **번호 오름차순 최대 1,000곡**(비로그인은 공개 곡만, 로그인하면 공개 곡 + 내 곡(비공개 포함)을 합쳐 1,000곡), 그 곡들의 유효·검토 중 커버, 볼 수 있는 챌린지. 마감 지난 open 챌린지는 이때 closed로 전이 |
 | GET | `/api/songs?q&genre&filter&status&number&cursor&limit` | 공개 | 검색: 제목·창작자·장르·대표 가사, 숫자는 곡 번호 접두(“100” → 100, 1000~1009, 10000~10099). `status`(또는 `filter`) = `recruiting`(커버 모집 중, 첫 커버 대기 포함) · `waiting-first`(모집 중 + 유효 커버 0) · `closed`(모집 마감). **모든 조건을 DB에서 적용한 뒤** 곡 번호 오름차순으로 `limit`(1~200, 기본 100)개. 응답 `{songs, covers, challenges, users, page: {nextCursor}}` — `nextCursor`가 있으면 `cursor=그 값`으로 다음 페이지 |
-| POST | `/api/songs` | 회원 | multipart 필드(JSON `meta` 없음): 파일 `audio`(필수)·`mr`(선택), 문자열 `title`·`genre`·`voice`·`bpm`(30~250 또는 빈 값)·`lyrics`·`lyricLine`·`origin`(`ai`·`original`·`licensed`)·`aiTool`·`aiPlan`(origin=ai면 필수)·`licenseNote`(licensed면 필수)·`coverOpen`(`"true"`/`"false"`)·`rightsAgree`(반드시 `"true"`). 파일 30MB, 형식 검증(확장자→MIME→매직바이트→ffprobe). 곡 번호 자동 부여, SHA-256·서버 UTC 시각 기록, 상태 권리 확인 대기(비공개). 동일 해시면 시스템 신고. 제한 20/시간 |
+| POST | `/api/songs` | 회원 | multipart 필드(JSON `meta` 없음): 파일 `audio`(필수)·`mr`(필수, 없으면 400 `fields.mr`, D-53), 문자열 `title`·`genre`·`voice`·`bpm`(30~250 또는 빈 값)·`lyrics`·`lyricLine`·`origin`(`ai`·`original`·`licensed`)·`aiTool`·`aiPlan`(origin=ai면 필수)·`licenseNote`(licensed면 필수)·`coverOpen`(`"true"`/`"false"`)·`rightsAgree`(반드시 `"true"`). 파일 30MB, 형식 검증(확장자→MIME→매직바이트→ffprobe). 곡 번호 자동 부여, SHA-256·서버 UTC 시각 기록, 상태 권리 확인 대기(비공개). 동일 해시면 시스템 신고. 제한 20/시간 |
 | GET | `/api/songs/hash-check?sha256=` | 회원 | 등록 전 같은 파일 여부(비공개 곡 제목은 숨김) |
 | GET | `/api/songs/[id]` | 공개 | 공개 곡 상세(+커버·챌린지). 소유자·운영자는 비공개도 |
 | PATCH | `/api/songs/[id]` | 소유자 | `{coverPolicy?, lyrics?, lyricLine?}`. 게시중단 곡 409 |
 | POST | `/api/songs/[id]/rights` | 소유자 | 권리 정보 보완 제출(rejected/pending → pending). 확인 완료 곡 409 |
-| POST | `/api/songs/[id]/mr` | 소유자 | multipart `mr` — MR 등록·교체 |
+| POST | `/api/songs/[id]/mr` | 소유자 | multipart `mr` — MR 등록·교체. 한 번이라도 권리 확인된 곡(응답 `mrLocked: true`)은 이후 보완 요청·게시중단·복구 상태에서도 409 `MR_LOCKED`, 게시중단 곡 409 `TAKEN_DOWN`. 감사 로그에 이전·새 파일 ID (D-53) |
 | GET | `/api/media/[id]` | 공개(접근 검사) | 음원 스트림. 공개 곡이거나 소유자·운영자만(그 외 404). Range 206/416, `nosniff` |
 
 ## 커버·챌린지·신고
@@ -70,7 +70,7 @@
 | GET | `/api/admin/reports` | 신고 대기열 |
 | POST | `/api/admin/reports/[id]` | `{action: review|takedown|dismiss|restore|uphold, reason}` → 신고 + `target`. 동시 처리는 대상 행 잠금으로 직렬화. 잠근 뒤 다시 읽은 신고 상태에서 그 처리가 허용되지 않으면(다른 처리가 먼저 끝난 경우 대부분) 409 `INVALID_TRANSITION`, 조건부 갱신이 0건이면 409 `STALE`(잠금 덕분에 정상 경로에서는 드묾) — 둘 다 “새로고침 후 다시”로 다룬다 |
 | GET | `/api/admin/songs?rights=` | 곡 목록(권리 상태 필터). 각 곡 `sanctions: {adminHidden, openTakedowns}` |
-| POST | `/api/admin/songs/[id]/rights` | `{to: confirmed|rejected, reason}` (rejected는 사유 2자 이상) |
+| POST | `/api/admin/songs/[id]/rights` | `{to: confirmed|rejected, reason, mrId?}` (rejected는 사유 2자 이상). confirmed는 운영자가 들어 본 MR의 파일 ID `mrId`(곡 응답 `mrUrl`의 마지막 부분)가 필수(누락 400 `fields.mrId`), 지금 MR과 다르면 409 `MR_CHANGED`, MR이 없으면 409 `MR_REQUIRED`. 확인하면 MR이 영구 고정된다 (D-53) |
 | POST | `/api/admin/songs/[id]/moderation` | `{to: active|taken-down, reason}` — **운영자 직접 숨김**을 켜고 끈다. 신고로 내려간 곡을 이것으로 풀 수 없다(409 `NO_CHANGE`). 응답 `moderation: {isPublic, blockers}` |
 | GET | `/api/admin/covers` / POST `/api/admin/covers/[id]` | 커버 목록(각 커버 `record: {adminRemoved, consent: agreed|legacy-unknown, consentAt, consentTerms}`) / `{to: valid|removed, reason}` — 운영자 직접 내림 켜고 끄기 |
 | GET | `/api/admin/challenges` / POST `/api/admin/challenges/[id]/cancel` | 챌린지 목록 / 운영자 취소 `{reason}` |
@@ -92,7 +92,7 @@ H=(-b $J -c $J -H "x-csrf-token: $T" -H "origin: $B")
 curl -s "${H[@]}" -H 'content-type: application/json' $B/api/auth/register \
   -d '{"email":"ex1@example.test","password":"Example-pass-2026","handle":"ex_user1","name":"예시"}'
 # 곡 등록(multipart 필드 그대로)
-curl -s "${H[@]}" $B/api/songs -F audio=@demo/media/tone-1001.mp3 -F title=예시곡 -F genre=발라드 \
+curl -s "${H[@]}" $B/api/songs -F audio=@demo/media/tone-1001.mp3 -F mr=@demo/media/tone-1002.mp3 -F title=예시곡 -F genre=발라드 \
   -F lyrics='예시 가사' -F origin=original -F coverOpen=true -F rightsAgree=true
 # 챌린지(권리 확인된 자기 곡에만): deadlineDate
 curl -s "${H[@]}" -H 'content-type: application/json' $B/api/challenges \

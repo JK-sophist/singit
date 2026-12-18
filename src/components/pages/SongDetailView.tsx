@@ -178,7 +178,7 @@ export function SongDetailView({ params }: { params: Promise<{ id: string }> }) 
                 <p className="field-hint">MR을 틀면 원곡 미리듣기는 멈춰요. 하단 플레이어에서 MR 표시와 함께 이어서 조작할 수 있어요. MR을 틀어 두고 내 기기로 녹음해 SNS에 올려 주세요. SINGIT에서 녹음하거나 믹싱하지는 않아요.</p>
               </>
             ) : (
-              <p className="text-[15px] text-muted-silver">창작자가 MR을 올리지 않았어요. 원곡을 듣고 자유롭게 불러 주세요.</p>
+              <p className="text-[15px] text-muted-silver">이 곡은 MR이 아직 없어요. 권리 확인 전에 창작자가 등록해요.</p>
             )}
           </Paper>
 

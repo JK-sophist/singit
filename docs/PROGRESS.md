@@ -2,6 +2,7 @@
 
 현재: **Phase 4(공개 전 남은 항목 중 로컬에서 할 수 있는 것) 완료 → 사용자 확인 대기** (2026-12-17, 브랜치 `phase4`). 인터넷 공개·결제·외부 타임스탬프는 승인 전 금지. 결과와 남은 일 `docs/audit/PHASE4_REPORT.md`, 앞 단계 `docs/audit/PHASE3_REPORT.md`.
 사용자가 3002번 서버(`SINGIT_INSTANCE=mine`, 개발 DB, 같은 와이파이·Tailscale)에서 직접 테스트 중이다. 다음 할 일은 테스트에서 나온 기능 추가·수정. 코드를 고쳐도 3002번은 다시 켜야 반영된다(`docs/INSTALLATION.md`, D-52).
+2026-12-18: MR 필수·권리 확인 후 영구 고정(D-53) 반영, 커밋 전. 개발 DB는 백업 후 시연 곡 MR 보완과 마이그레이션 `20261218010000_mr_lock`을 적용했다. 다음은 SINGIT STUDIO(별도 지시문 대기, 싱크는 사용자 조절).
 검수 수정 결과: `docs/audit/CLAUDE_PHASE2_FIX_REPORT.md`.
 `bash scripts/test.sh` 종료코드 0, 183 passed(unit 61 · api 22 · mobile-390 69 · pc-1440 31). 재시작 영속성 수동 확인(`docs/TEST_REPORT.md`).
 

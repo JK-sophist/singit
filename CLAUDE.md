@@ -36,6 +36,7 @@
 - E2E 서버(3100)는 검사용 DB `singit_test`·`var/uploads-test`를 쓰고 시작 시 비운다. 보존할 데이터가 있으면 `TEST_DATABASE_URL`(`singit_…_test`)·`TEST_STORAGE_DIR`(`var/uploads-…-test`)로 다른 검사 DB를 쓴다(`docs/INSTALLATION.md`). `singit_test`에는 Codex Phase 2 검수 증거가(백업 `var/backups/`), `singit_p2fix_test`에는 재검수 기록이 있다. 상태를 바꾸는 테스트는 `tests/support/api.ts`로 자기 데이터를 만든다. Playwright를 직접 돌리기 전 `SINGIT_DIST_DIR=.next-test npm run build`.
 - 홈은 화면 높이 664px(아이폰 사파리)·553px에서도 조작부가 도크 위에 있어야 한다. 844px에서만 보고 판단하지 않는다(D-45).
 - 여러 사람 테스트 서버(3002, `SINGIT_INSTANCE=mine`)는 다른 기기가 `http://` 주소로 들어온다. 이때 `crypto.subtle`·`navigator.clipboard`가 없다: localhost에서만 보고 판단하지 않는다(D-52).
+- MR은 필수이고 한 번이라도 권리 확인되면 영구 고정된다(`Song.mrLockedAt`, 권리 상태와 별개, D-53). `Song.mrId`를 바꾸는 곳은 `setMr`뿐이고, 운영자 확인(`reviewRights`)은 요청의 `mrId`가 지금 MR과 같을 때만 된다(둘 다 곡 행 잠금). DB 제약: confirmed면 MR 필수 — 검사용으로 곡 행을 직접 넣을 때도 MR을 함께 넣는다(`tests/support/db.ts`). MR 버전 관리는 없다(STUDIO가 이 전제를 쓴다).
 - 새 API 라우트가 로그인 없이 열려야 하면 `tests/api/coverage.spec.ts`의 `PUBLIC`에 이유와 함께 적는다.
 - 감사 로그를 화면·API에 내보낼 때는 `readAudit`만 쓴다(탈퇴한 회원의 이름을 가림, D-46). `auditLog`를 직접 조회하면 이름이 샌다.
 - 약관 문구는 `src/content/legal.ts`가 원본. 문구를 바꾸면 `LEGAL_VERSION`도 바꾼다(동의 기록의 기준, D-48). `final`로 바꾸는 것은 법률 검토 뒤 사용자만 정한다.

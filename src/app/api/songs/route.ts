@@ -15,7 +15,7 @@ async function fileOf(v: FormDataEntryValue | null): Promise<UploadedFile | null
   return { name: v.name, type: v.type, data: new Uint8Array(await v.arrayBuffer()) };
 }
 
-/** 곡 등록(multipart/form-data): audio(필수), mr(선택), 곡·권리 정보 */
+/** 곡 등록(multipart/form-data): audio(필수), mr(필수, D-53), 곡·권리 정보 */
 export const POST = api({ auth: "user" }, async ({ req, user }) => {
   await enforceRateLimit([RATE.upload(user.id)]);
   const type = req.headers.get("content-type") ?? "";
@@ -35,5 +35,6 @@ export const POST = api({ auth: "user" }, async ({ req, user }) => {
   const audio = await fileOf(form.get("audio"));
   if (!audio) throw badRequest("원곡 음원 파일을 고르세요.", { audio: "원곡 음원 파일을 고르세요." });
   const mr = await fileOf(form.get("mr"));
+  if (!mr) throw badRequest("MR 파일을 고르세요.", { mr: "MR 파일을 고르세요. 가창자가 MR에 맞춰 불러요." });
   return Response.json({ ok: true, data: await createSong(user, parsed, audio, mr) }, { status: 201 });
 });

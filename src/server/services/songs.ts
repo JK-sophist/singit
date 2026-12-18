@@ -1,4 +1,4 @@
-/** 곡: 목록·검색·상세·등록·수정·권리 보완·MR 등록 */
+/** 곡: 목록·검색·상세·등록·수정·권리 보완·MR 등록(권리 확인 전까지) */
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
@@ -13,6 +13,7 @@ import { toChallenge, toCover, toSong } from "../serialize";
 import type { SessionUser } from "../session";
 import { newStorageKey, storage } from "../storage";
 import { canSeeSong, closeExpiredChallenges, PUBLIC_SONG, usersByIds } from "./common";
+import { lockSong } from "./moderation";
 
 export interface Bundle {
   songs: Song[];
@@ -213,17 +214,18 @@ async function storeAudio(ownerId: string, kind: "original" | "mr", f: UploadedF
   });
 }
 
-export async function createSong(viewer: SessionUser, fields: z.infer<typeof songFieldsSchema>, audio: UploadedFile, mr: UploadedFile | null) {
+/** 원곡과 MR 모두 필수(D-53). MR은 권리 확인 전까지만 바꿀 수 있다(setMr) */
+export async function createSong(viewer: SessionUser, fields: z.infer<typeof songFieldsSchema>, audio: UploadedFile, mr: UploadedFile) {
   // 파일 검증은 트랜잭션 밖에서 먼저(ffprobe 시간 동안 DB 연결을 잡지 않도록)
   await verifyAudio(audio.name, audio.type, audio.data);
-  if (mr) await verifyAudio(mr.name, mr.type, mr.data);
+  await verifyAudio(mr.name, mr.type, mr.data);
   const hash = sha256(audio.data);
   const dup = await db().song.findFirst({ where: { sha256: hash }, orderBy: { registeredAt: "asc" }, select: { id: true } });
   const keys: string[] = [];
   try {
     const song = await db().$transaction(async (tx) => {
       const a = await storeAudio(viewer.id, "original", audio, tx, keys);
-      const m = mr ? await storeAudio(viewer.id, "mr", mr, tx, keys) : null;
+      const m = await storeAudio(viewer.id, "mr", mr, tx, keys);
       const lyricLine = fields.lyricLine || fields.lyrics.split("\n")[0].slice(0, 60);
       const s = await tx.song.create({
         data: {
@@ -232,7 +234,7 @@ export async function createSong(viewer: SessionUser, fields: z.infer<typeof son
           origin: fields.origin, aiTool: fields.origin === "ai" ? fields.aiTool : null, aiPlan: fields.origin === "ai" ? fields.aiPlan : null,
           licenseNote: fields.licenseNote || "등록자 진술",
           coverTerms: fields.coverOpen === "true" ? "SNS 커버 게시 허용. 원곡 크레딧 표기 필수." : "커버 받지 않음",
-          audioId: a.id, mrId: m?.id ?? null, sha256: hash, clock: "server", duplicateOfId: dup?.id ?? null,
+          audioId: a.id, mrId: m.id, sha256: hash, clock: "server", duplicateOfId: dup?.id ?? null,
         },
       });
       await writeAudit({ actor: viewer, action: "rights.submit", targetType: "song", targetId: s.id, fromState: null, toState: "pending", reason: "등록 접수, 권리 확인 대기" }, tx);
@@ -324,22 +326,46 @@ export async function resubmitRights(viewer: SessionUser, id: string, input: z.i
   return toSong(updated, { rightsLogs: await rightsLogsFor([id]), privileged: true });
 }
 
+/**
+ * MR 등록·교체(D-53). 한 번이라도 권리 확인된 곡(mrLockedAt)은 MR이 영구 고정된다: 이후 보완 요청·게시중단·복구 상태에서도 바꿀 수 없다.
+ * 예외: 고정됐지만 MR이 없는 곡(MR 필수 도입 전 데이터, 지금은 확인 상태가 아님)은 처음 등록만 된다. 다시 공개하려면 운영자가 그 MR을 듣고 확인해야 한다.
+ * 게시중단된 곡은 바꿀 수 없다. 확인 전에 바꾼 이전 MR 파일은 지우지 않고(공개된 적 없음), 감사 로그에 이전·새 파일 ID를 남긴다.
+ */
 export async function setMr(viewer: SessionUser, id: string, file: UploadedFile) {
-  const s = await ownSong(viewer, id);
+  assertMrChangeable(await ownSong(viewer, id));
   await verifyAudio(file.name, file.type, file.data);
   const keys: string[] = [];
-  const oldMr = s.mrId ? await db().mediaFile.findUnique({ where: { id: s.mrId } }) : null;
   try {
     const updated = await db().$transaction(async (tx) => {
+      // 운영자 확인(reviewRights)도 같은 곡 행을 잠근다: 둘은 한 줄로 서고, 늦은 쪽이 앞선 결과를 보고 다시 검사한다
+      await lockSong(tx, id);
+      const cur = await tx.song.findUniqueOrThrow({ where: { id } });
+      assertMrChangeable(cur);
       const m = await storeAudio(viewer.id, "mr", file, tx, keys);
       const u = await tx.song.update({ where: { id }, data: { mrId: m.id } });
-      await writeAudit({ actor: viewer, action: "song.mr", targetType: "song", targetId: id, reason: oldMr ? "MR 교체" : "MR 등록" }, tx);
+      await writeAudit(
+        { actor: viewer, action: "song.mr", targetType: "song", targetId: id, reason: cur.mrId ? "MR 교체" : "MR 등록", meta: { fromMediaId: cur.mrId, toMediaId: m.id } },
+        tx,
+      );
       return u;
     });
     return toSong(updated, { rightsLogs: await rightsLogsFor([id]), privileged: true });
   } catch (e) {
     for (const k of keys) await storage().remove(k);
     throw e;
+  }
+}
+
+/** MR을 바꿀 수 있는가(D-53). 권리 상태가 아니라 영구 고정 여부(mrLockedAt)로 판단한다 */
+export function mrChangeable(s: { mrLockedAt: Date | null; mrId: string | null; rightsStatus: string }): boolean {
+  if (!s.mrLockedAt) return s.rightsStatus !== "confirmed";
+  return s.mrId === null && s.rightsStatus !== "confirmed";
+}
+
+function assertMrChangeable(s: { rightsStatus: string; moderationStatus: string; mrLockedAt: Date | null; mrId: string | null }) {
+  if (s.moderationStatus === "taken_down") throw new ApiError(409, "TAKEN_DOWN", "게시중단된 곡은 MR을 바꿀 수 없어요.");
+  if (!mrChangeable(s)) {
+    throw new ApiError(409, "MR_LOCKED", "권리 확인을 받은 곡은 MR을 바꿀 수 없어요. 다른 MR이 필요하면 새 곡으로 등록해 주세요.", { mr: "권리 확인을 받은 곡은 MR을 바꿀 수 없어요." });
   }
 }
 

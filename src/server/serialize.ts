@@ -54,7 +54,7 @@ export function toSong(s: DbSong, opts: { rightsLogs?: AuditLog[]; privileged?: 
     },
     integrity: { sha256: s.sha256, registeredAt: iso(s.registeredAt), clock: s.clock === "demo_fixture" ? "demo-fixture" : "server" },
     createdAt: iso(s.createdAt),
-    ...(opts.privileged ? { duplicateWarning: !!s.duplicateOfId } : {}),
+    ...(opts.privileged ? { duplicateWarning: !!s.duplicateOfId, mrLocked: !!s.mrLockedAt } : {}),
     ...(opts.privileged && opts.sanctions ? { sanctions: opts.sanctions } : {}),
   };
 }

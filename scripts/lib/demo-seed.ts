@@ -64,6 +64,8 @@ export async function seedDemo(db: PrismaClient, opts: { password: string; media
         origin: s.rights.origin, aiTool: s.rights.aiTool ?? null, aiPlan: s.rights.aiPlan ?? null,
         licenseNote: s.rights.licenseNote, coverTerms: s.rights.coverTerms, audioId, mrId,
         sha256: s.integrity.sha256, registeredAt: new Date(s.integrity.registeredAt), clock: "demo_fixture",
+        // 확인된 시연 곡은 확인 시각(시연 기록)에 MR이 고정된 것으로 둔다(D-53)
+        mrLockedAt: s.rightsStatus === "confirmed" ? new Date(s.rightsLog.find((l) => l.to === "confirmed")?.at ?? s.integrity.registeredAt) : null,
         isDemo: true, createdAt: created,
       },
     });

@@ -494,6 +494,8 @@ test.describe("A08/A13 비공개곡 관리와 권리 처리 기록", () => {
     await page.goto("/upload");
     await v(page.getByTestId("audio-file")).setInputFiles({ name: "long.mp3", mimeType: "audio/mpeg", buffer: uniqueMp3(1003) });
     await expect(v(page.getByTestId("audio-result"))).toContainText("검사 통과");
+    await v(page.getByTestId("upload-mr-file")).setInputFiles({ name: "mr.mp3", mimeType: "audio/mpeg", buffer: uniqueMp3(1004) });
+    await expect(v(page.getByTestId("upload-mr-result"))).toContainText("검사 통과");
     const longTitle = `아주 긴 제목을 가진 검사용 노래 한 곡이 목록에서 어떻게 보이는지 ${Date.now().toString(36)}`.slice(0, 60);
     await v(page.getByTestId("title")).fill(longTitle);
     await v(page.getByTestId("genre")).selectOption("인디");

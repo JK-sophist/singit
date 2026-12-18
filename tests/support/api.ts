@@ -88,6 +88,7 @@ export interface SongDto {
   moderationStatus: string;
   coverPolicy: string;
   audioUrl?: string | null;
+  mrUrl?: string | null;
   integrity: { sha256: string; registeredAt: string; clock: string };
 }
 
@@ -111,15 +112,19 @@ export async function uploadSong(
     rightsAgree: "true",
     audio: { name: "song.mp3", mimeType: "audio/mpeg", buffer: opts.mp3 ?? uniqueMp3() },
   };
-  if (opts.mr) form.mr = { name: "mr.mp3", mimeType: "audio/mpeg", buffer: uniqueMp3(1002) };
+  // MR은 필수(D-53). mr: false는 MR 없이 보내는 거부 검사용
+  if (opts.mr !== false) form.mr = { name: "mr.mp3", mimeType: "audio/mpeg", buffer: uniqueMp3(1002) };
   return owner.api.upload<SongDto>("/api/songs", form);
 }
+
+/** 곡 응답의 MR 파일 ID(운영자 확인에 필수, D-53) */
+export const mrIdOf = (s: { mrUrl?: string | null }) => s.mrUrl?.split("/").pop();
 
 /** 곡을 올리고 운영자가 확인해 공개한다 */
 export async function publicSong(owner: TestUser, opts: Parameters<typeof uploadSong>[1] = {}): Promise<SongDto> {
   const s = await uploadSong(owner, opts);
   const admin = await asDemo("demoadmin");
-  await admin.post(`/api/admin/songs/${s.id}/rights`, { to: "confirmed", reason: "" });
+  await admin.post(`/api/admin/songs/${s.id}/rights`, { to: "confirmed", reason: "", mrId: mrIdOf(s) });
   return { ...s, rightsStatus: "confirmed" };
 }
 

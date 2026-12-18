@@ -180,8 +180,12 @@ model Song {
   /// 업로드 API는 항상 채운다. 시연 데이터 일부(음원 없음 상태 시연)만 null
   audioId          String?          @unique
   audio            MediaFile?       @relation("SongAudio", fields: [audioId], references: [id])
+  /// MR은 필수(D-53). 권리 확인된 곡은 반드시 있다(DB 제약 Song_confirmed_has_mr_check). 확인 대기·보완 요청 곡은 없을 수 있다(MR 필수 도입 전 데이터)
   mrId             String?          @unique
   mr               MediaFile?       @relation("SongMr", fields: [mrId], references: [id])
+  /// 처음 권리 확인된 시각. 있으면 MR이 영구 고정된다(이후 보완 요청·게시중단·복구 상태에서도 교체 불가, D-53).
+  /// 권리 상태(rightsStatus)와 별개다. 한 번 채우면 지우지 않는다
+  mrLockedAt       DateTime?
   /// 원곡 파일 SHA-256 (서버 계산)
   sha256           String
   /// 서버 UTC 등록시각

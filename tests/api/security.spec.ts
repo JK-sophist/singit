@@ -4,7 +4,7 @@ import path from "node:path";
 import { expect, request, test } from "@playwright/test";
 import pg from "pg";
 import { dbQuery } from "../support/db";
-import { AGREE, addCover, asDemo, BASE, client, newChallenge, newUser, publicSong, uniqueMp3, uploadSong, youtubeUrl } from "../support/api";
+import { addCover, AGREE, asDemo, BASE, client, mrIdOf, newChallenge, newUser, publicSong, uniqueMp3, uploadSong, youtubeUrl } from "../support/api";
 import { demoEmail, testEnv } from "../support/env";
 
 /**
@@ -179,13 +179,17 @@ test.describe("사용자별 접근 권한(IDOR)", () => {
 test.describe("업로드 검증", () => {
   test("확장자만 바꾼 파일·영상·허용하지 않는 확장자는 400, 크기 초과는 413, 경로 조작 파일명은 무시된다", async () => {
     const u = await newUser();
-    const base = { title: "검사", genre: "발라드", lyrics: "가사", origin: "original", licenseNote: "직접", rightsAgree: "true" };
+    const mr = () => ({ name: "mr.mp3", mimeType: "audio/mpeg", buffer: uniqueMp3(1002) });
+    const base = { title: "검사", genre: "발라드", lyrics: "가사", origin: "original", licenseNote: "직접", rightsAgree: "true", mr: mr() };
     const up = (audio: { name: string; mimeType: string; buffer: Buffer }) => u.api.ctx.post("/api/songs", { multipart: { ...base, audio }, headers: { "x-csrf-token": u.api.csrf } });
     expect((await up({ name: "fake.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("<html><script>alert(1)</script></html>") })).status()).toBe(400);
     expect((await up({ name: "song.exe", mimeType: "application/octet-stream", buffer: uniqueMp3() })).status()).toBe(400);
     expect((await up({ name: "song.mp3", mimeType: "text/html", buffer: uniqueMp3() })).status()).toBe(400);
     const big = await up({ name: "big.mp3", mimeType: "audio/mpeg", buffer: Buffer.alloc(61 * 1024 * 1024 + 1024, 1) });
     expect(big.status()).toBe(413);
+    // MR도 같은 검사를 거친다(MR 필수, D-53)
+    const fakeMr = await u.api.ctx.post("/api/songs", { multipart: { ...base, mr: { name: "mr.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("<html>not audio</html>") }, audio: { name: "a.mp3", mimeType: "audio/mpeg", buffer: uniqueMp3() } }, headers: { "x-csrf-token": u.api.csrf } });
+    expect(fakeMr.status()).toBe(400);
     // 권리 동의 없이 등록 불가
     const noAgree = await u.api.ctx.post("/api/songs", { multipart: { ...base, rightsAgree: "false", audio: { name: "a.mp3", mimeType: "audio/mpeg", buffer: uniqueMp3() } }, headers: { "x-csrf-token": u.api.csrf } });
     expect(noAgree.status()).toBe(400);
@@ -290,7 +294,7 @@ test.describe("감사 로그·운영 기록", () => {
     const song = await uploadSong(owner);
     const admin = await asDemo("demoadmin");
     await admin.post(`/api/admin/songs/${song.id}/rights`, { to: "rejected", reason: "플랜 확인 필요" });
-    await admin.post(`/api/admin/songs/${song.id}/rights`, { to: "confirmed", reason: "" });
+    await admin.post(`/api/admin/songs/${song.id}/rights`, { to: "confirmed", reason: "", mrId: mrIdOf(song) });
     await admin.post(`/api/admin/songs/${song.id}/moderation`, { to: "taken-down", reason: "운영 정책 위반 검사" });
     const { logs } = await admin.get<{ logs: { action: string; from: string | null; to: string | null; reason: string; actor: string; actorRole: string }[] }>(`/api/admin/logs?targetId=${song.id}`);
     const actions = logs.map((l) => `${l.action}:${l.from ?? ""}>${l.to ?? ""}`);

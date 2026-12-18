@@ -121,7 +121,16 @@ export async function listSongs(params: z.infer<typeof songListSchema>) {
   };
 }
 
-export const rightsReviewSchema = z.object({ to: z.enum(["confirmed", "rejected"]), reason: clean(300).optional().default("") });
+export const rightsReviewSchema = z
+  .object({
+    to: z.enum(["confirmed", "rejected"]),
+    reason: clean(300).optional().default(""),
+    /** 운영자가 들어 본 MR의 파일 ID(곡 응답 mrUrl의 마지막 부분). 확인(confirmed)에는 필수이고 지금 MR과 같아야 한다(D-53) */
+    mrId: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/, "MR 식별자 형식이 올바르지 않아요.").optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.to === "confirmed" && !v.mrId) ctx.addIssue({ code: "custom", path: ["mrId"], message: "확인하려면 들어 본 MR을 함께 보내야 해요. 새로고침한 뒤 MR을 듣고 다시 확인해 주세요." });
+  });
 
 export async function reviewRights(admin: SessionUser, id: string, input: z.infer<typeof rightsReviewSchema>) {
   const s = await db().song.findUnique({ where: { id }, include: { creator: { select: { status: true } } } });
@@ -131,9 +140,25 @@ export async function reviewRights(admin: SessionUser, id: string, input: z.infe
   if (s.rightsStatus === input.to) throw new ApiError(409, "NO_CHANGE", "이미 같은 상태예요.");
   const reason = input.reason || "권리 진술 확인, 공개";
   const updated = await db().$transaction(async (tx) => {
-    const res = await tx.song.updateMany({ where: { id, rightsStatus: s.rightsStatus }, data: { rightsStatus: input.to } });
-    if (res.count !== 1) throw new ApiError(409, "STALE", "그 사이 상태가 바뀌었어요. 새로고침해 주세요.");
-    await writeAudit({ actor: admin, action: input.to === "confirmed" ? "rights.confirm" : "rights.reject", targetType: "song", targetId: id, fromState: s.rightsStatus, toState: input.to, reason }, tx);
+    // 창작자의 MR 교체(setMr)와 한 줄로 세운다. 잠근 뒤 다시 읽은 값으로 판단한다
+    await lockSong(tx, id);
+    const cur = await tx.song.findUniqueOrThrow({ where: { id } });
+    if (cur.rightsStatus !== s.rightsStatus) throw new ApiError(409, "STALE", "그 사이 상태가 바뀌었어요. 새로고침해 주세요.");
+    let mrLockedAt = cur.mrLockedAt;
+    if (input.to === "confirmed") {
+      // 확인은 원곡과 '운영자가 들어 본 그 MR'에 대한 것이다(D-53). 확인하면 MR이 영구 고정된다
+      if (!cur.mrId) throw new ApiError(409, "MR_REQUIRED", "MR이 없는 곡은 확인할 수 없어요. 창작자에게 MR 등록을 요청해 주세요(보완 요청).");
+      if (input.mrId !== cur.mrId) throw new ApiError(409, "MR_CHANGED", "그 사이 창작자가 MR을 바꿨어요. 새 MR을 들어 보고 다시 확인해 주세요.", { mrId: "들어 본 MR이 지금 MR과 달라요." });
+      mrLockedAt ??= new Date();
+    }
+    await tx.song.update({ where: { id }, data: { rightsStatus: input.to, mrLockedAt } });
+    await writeAudit(
+      {
+        actor: admin, action: input.to === "confirmed" ? "rights.confirm" : "rights.reject", targetType: "song", targetId: id, fromState: s.rightsStatus, toState: input.to, reason,
+        ...(input.to === "confirmed" ? { meta: { mrId: cur.mrId, mrLocked: true } } : {}),
+      },
+      tx,
+    );
     await notify(
       tx, s.creatorId, "rights",
       input.to === "confirmed" ? `'${s.title}' 권리 확인이 끝나 공개됐어요.` : `'${s.title}' 권리 정보 보완을 요청받았어요: ${reason}`,

@@ -47,17 +47,18 @@ async function main() {
     assert.ok(cookies.length === 1 && /Secure/i.test(cookies[0].value) && /HttpOnly/i.test(cookies[0].value));
     ok("가입, 세션 쿠키 Secure·HttpOnly");
     const mp3 = Buffer.concat([readFileSync("demo/media/tone-1005.mp3"), randomBytes(32)]);
+    const mr = Buffer.concat([readFileSync("demo/media/tone-1006.mp3"), randomBytes(32)]);
     const up = await u.ctx.post("/api/songs", {
       headers: { "x-csrf-token": u.csrf },
-      multipart: { title: "리허설 곡", genre: "발라드", voice: "목소리 무관", bpm: "80", lyrics: "첫 줄", lyricLine: "", origin: "original", aiTool: "", aiPlan: "", licenseNote: "직접 작사·작곡", coverOpen: "true", rightsAgree: "true", audio: { name: "song.mp3", mimeType: "audio/mpeg", buffer: mp3 } },
+      multipart: { title: "리허설 곡", genre: "발라드", voice: "목소리 무관", bpm: "80", lyrics: "첫 줄", lyricLine: "", origin: "original", aiTool: "", aiPlan: "", licenseNote: "직접 작사·작곡", coverOpen: "true", rightsAgree: "true", audio: { name: "song.mp3", mimeType: "audio/mpeg", buffer: mp3 }, mr: { name: "mr.mp3", mimeType: "audio/mpeg", buffer: mr } },
     });
     assert.equal(up.status(), 201, await up.text());
-    const song = (await up.json()).data as { id: string; integrity: { sha256: string } };
+    const song = (await up.json()).data as { id: string; mrUrl: string; integrity: { sha256: string } };
     assert.equal(song.integrity.sha256, createHash("sha256").update(mp3).digest("hex"));
     assert.equal((await anon.ctx.get(`/api/songs/${song.id}`)).status(), 404);
     ok("업로드(ffprobe·저장소 동작), 권리 확인 전 비공개");
     const admin = await login(process.env.REHEARSAL_ADMIN_EMAIL ?? "pilot-admin@example.test");
-    assert.equal((await admin.post(`/api/admin/songs/${song.id}/rights`, { to: "confirmed", reason: "" })).status(), 200);
+    assert.equal((await admin.post(`/api/admin/songs/${song.id}/rights`, { to: "confirmed", reason: "", mrId: song.mrUrl.split("/").pop() })).status(), 200);
     const pub = (await (await anon.ctx.get(`/api/songs/${song.id}`)).json()).data.songs[0];
     assert.equal(await sha(anon.ctx, pub.audioUrl), song.integrity.sha256);
     const part = await anon.ctx.get(pub.audioUrl, { headers: { range: "bytes=0-99" } });

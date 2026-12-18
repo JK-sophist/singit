@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { AGREE, addCover, asDemo, BASE, client, newChallenge, newUser, publicSong, uploadSong, type TestUser } from "../support/api";
+import { addCover, AGREE, asDemo, BASE, client, mrIdOf, newChallenge, newUser, publicSong, uploadSong, type TestUser } from "../support/api";
 import { dbQuery } from "../support/db";
 import { mailsTo, resetLink } from "../support/mail";
 
@@ -90,7 +90,7 @@ test.describe("회원 탈퇴(D-46)", () => {
     expect(a.moderation).toEqual({ isPublic: false, blockers: ["창작자 탈퇴"] });
     const b = await admin.post<{ target: { isPublic: boolean } }>(`/api/admin/reports/${r.id}`, { action: "restore", reason: "소명 수용" });
     expect(b.target.isPublic).toBe(false);
-    expect((await send(admin, `/api/admin/songs/${pending.id}/rights`, { to: "confirmed", reason: "" })).status()).toBe(409);
+    expect((await send(admin, `/api/admin/songs/${pending.id}/rights`, { to: "confirmed", reason: "", mrId: mrIdOf(pending) })).status()).toBe(409);
     const anon = await client();
     for (const s of [hidden, reported, pending]) expect((await anon.ctx.get(`/api/songs/${s.id}`)).status()).toBe(404);
     // 탈퇴한 계정은 되살릴 수 없고, 새 알림도 쌓이지 않는다

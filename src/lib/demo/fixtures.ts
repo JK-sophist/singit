@@ -3,6 +3,8 @@
  * scripts/seed-demo.ts만 읽어 DB에 isDemo=true로 넣는다(SINGIT_DEMO_MODE=true일 때). 운영 데이터와 섞이지 않는다.
  * 음원은 scripts/gen-test-tones.sh로 직접 생성한 사인파 테스트 톤이다(제3자 권리 없음).
  * SHA-256 값: 음원 파일이 있는 곡은 실제 파일 해시, 없는 곡(1010, 1012)은 시연용 문자열 해시.
+ * MR은 필수이고 권리 확인 후 고정된다(D-53): 확인된 곡은 모두 MR이 있다. 1010은 원곡 미리듣기만 없는 상태를 시연하고,
+ * 권리 확인 대기 곡 1012는 MR도 없어 운영자가 확인할 수 없는 상태를 시연한다. 시연 MR은 원곡과 같은 테스트 톤이다(1010 제외).
  */
 import type { Challenge, Cover, Notice, ProofRecord, Report, Song, User } from "../types";
 
@@ -52,7 +54,7 @@ const songSeeds: SongSeed[] = [
     id: "s1002", number: 1002, title: "네온 산책", creatorId: "u-coderun", genre: "시티팝", voice: "여성 목소리", bpm: 104,
     lyricLine: "신호등이 바뀌면 우리 걸음도 바뀌지",
     lyrics: "신호등이 바뀌면 우리 걸음도 바뀌지\n네온 아래 그림자 둘\n늦은 밤 산책은 끝나지 않아",
-    audioUrl: audio(1002), mrUrl: null, coverPolicy: "open", rightsStatus: "confirmed", rights: aiRights("AI 음악 생성 도구 B"),
+    audioUrl: audio(1002), mrUrl: audio(1002), coverPolicy: "open", rightsStatus: "confirmed", rights: aiRights("AI 음악 생성 도구 B"),
     integrity: { sha256: "82741dfad1aec93d6565edb9193077bec2fef37b57ea885b92652cf23bf1419c", registeredAt: "2026-11-05T11:40:02Z" },
     createdAt: "2026-11-05T11:40:02Z",
   },
@@ -84,7 +86,7 @@ const songSeeds: SongSeed[] = [
     id: "s1006", number: 1006, title: "밤의 편의점", creatorId: "u-saebyeok", genre: "R&B", voice: "남성 목소리", bpm: 88,
     lyricLine: "삼각김밥 하나에 오늘을 계산해",
     lyrics: "삼각김밥 하나에 오늘을 계산해\n형광등 아래 우린 다 조금 지쳤지\n어서 오세요, 그 말이 좋아서",
-    audioUrl: audio(1006), mrUrl: null, coverPolicy: "closed", rightsStatus: "confirmed", rights: originalRights,
+    audioUrl: audio(1006), mrUrl: audio(1006), coverPolicy: "closed", rightsStatus: "confirmed", rights: originalRights,
     integrity: { sha256: "48a0775f0c31627f70813673343d739e10c9067584cedaa8845650d331f462bd", registeredAt: "2026-11-14T15:48:09Z" },
     createdAt: "2026-11-14T15:48:09Z",
   },
@@ -100,7 +102,7 @@ const songSeeds: SongSeed[] = [
     id: "s1008", number: 1008, title: "골목 끝 세탁소", creatorId: "u-yunseul", genre: "인디", voice: "남성 목소리", bpm: 96,
     lyricLine: "주인 없는 셔츠들이 바람에 흔들려",
     lyrics: "주인 없는 셔츠들이 바람에 흔들려\n찾아가지 않은 이름표\n골목 끝 세탁소엔 아직 불이 켜져",
-    audioUrl: audio(1008), mrUrl: null, coverPolicy: "open", rightsStatus: "confirmed", rights: originalRights,
+    audioUrl: audio(1008), mrUrl: audio(1008), coverPolicy: "open", rightsStatus: "confirmed", rights: originalRights,
     integrity: { sha256: "6c81db8d4f939d5bb58e9f25d358ed5d7b7027a0bdbbdee6d95714ef6c450c53", registeredAt: "2026-11-22T06:12:41Z" },
     createdAt: "2026-11-22T06:12:41Z",
   },
@@ -116,7 +118,7 @@ const songSeeds: SongSeed[] = [
     id: "s1010", number: 1010, title: "소나기 정거장", creatorId: "u-saebyeok", genre: "발라드", voice: "남성 목소리", bpm: 80,
     lyricLine: "우산 하나에 어깨 하나씩 젖어",
     lyrics: "우산 하나에 어깨 하나씩 젖어\n소나기가 그치면 우리도 그칠까",
-    audioUrl: null, mrUrl: null, coverPolicy: "open", rightsStatus: "confirmed", rights: originalRights,
+    audioUrl: null, mrUrl: audio(1010), coverPolicy: "open", rightsStatus: "confirmed", rights: originalRights,
     integrity: { sha256: "b1d0483157018a6d370be5365f73ee390335838e77957252ffa3e246e1f3ebd7", registeredAt: "2026-11-28T04:44:44Z" },
     createdAt: "2026-11-28T04:44:44Z",
   },

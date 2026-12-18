@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # 시연용 테스트 톤 생성 (FFmpeg). 사인파 5음 아르페지오, 14초, 모노 96kbps MP3. 제3자 권리 없음.
+# tone-1010은 MR 전용(1010번 곡은 원곡 미리듣기 없음 상태를 시연한다). D-53
 # 출력: demo/media (공개 폴더가 아님). 시연 시드(scripts/seed-demo.ts)가 저장소로 복사하고, 재생은 /api/media 접근 검사를 거친다.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 command -v ffmpeg >/dev/null || { echo "ffmpeg가 필요합니다 (sudo apt install ffmpeg)" >&2; exit 1; }
 mkdir -p demo/media
-for spec in 1001:262:2 1002:349:4 1003:247:9 1004:311:6 1005:330:0 1006:277:8 1007:392:3 1008:294:5 1009:440:7 1011:370:1; do
+for spec in 1001:262:2 1002:349:4 1003:247:9 1004:311:6 1005:330:0 1006:277:8 1007:392:3 1008:294:5 1009:440:7 1010:233:4 1011:370:1; do
   IFS=: read -r n f s <<<"$spec"
   ffmpeg -hide_banner -loglevel error -y -f lavfi \
     -i "aevalsrc='0.22*sin(PI*mod(t*2.5\,1))*sin(2*PI*t*$f*pow(2\,(mod(floor(t*2.5)+$s\,5))*2/12))':s=44100:d=14" \

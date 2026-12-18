@@ -71,6 +71,8 @@ export interface Song {
   createdAt: string;
   /** 같은 해시 파일이 먼저 등록돼 있음(내부 경고, 권리 판정 아님). 소유자·운영자에게만 내려간다 */
   duplicateWarning?: boolean;
+  /** 소유자·운영자에게만: 한 번이라도 권리 확인돼 MR이 영구 고정됐는지(D-53). 권리 상태와 별개 */
+  mrLocked?: boolean;
   /** 소유자·운영자에게만: 게시 제재 원인(검수 P2-01). 최종 상태 moderationStatus는 이 원인들의 합 */
   sanctions?: { adminHidden: boolean; openTakedowns: number };
 }
